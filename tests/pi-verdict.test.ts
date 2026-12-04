@@ -6108,7 +6108,7 @@ describe("approve dialog routing", () => {
 		}
 	});
 
-	// TODO(TODO.md: Urgent: the gate does not load on omp 19): step 2 rebuilds the rich dialog; the skipped tests below are its acceptance tests.
+	// TODO(TODO.md: Restore the rich ask dialog on omp 19): step 2 rebuilds the rich dialog; the skipped tests below are its acceptance tests.
 	test.skip("rich dialog: Down + Enter declines without calling confirm; renders command and options", async () => {
 		const h = session({});
 		h.responses = [{ text: "<verdict>ask</verdict> needs a human" }];
@@ -6152,7 +6152,7 @@ describe("approve dialog routing", () => {
 	});
 });
 
-// TODO(TODO.md: Urgent: the gate does not load on omp 19): step 2 rebuilds the rich dialog; these tests are its acceptance tests.
+// TODO(TODO.md: Restore the rich ask dialog on omp 19): step 2 rebuilds the rich dialog; these tests are its acceptance tests.
 describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 	const ANSI = /\x1b\[[0-9;]*m/g;
 	const DOWN = "\x1b[B";
@@ -6375,7 +6375,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 
 // ── subagent gate (omp ctx.agent.kind = "sub") ───────────
 
-// TODO(TODO.md: Urgent: the gate does not load on omp 19): step 2 rebuilds the rich dialog; these tests are its acceptance tests.
+// TODO(TODO.md: Restore the rich ask dialog on omp 19): step 2 rebuilds the rich dialog; these tests are its acceptance tests.
 describe.skip("ask dialog mouse clicks", () => {
 	const ANSI = /\x1b\[[0-9;]*m/g;
 	const DOWN = "\x1b[B";

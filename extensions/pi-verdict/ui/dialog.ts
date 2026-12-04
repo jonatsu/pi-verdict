@@ -147,7 +147,7 @@ export type AskDecision = { allow: true } | { allow: false; reason?: string };
 /** The rich dialog that offers "No, with explanation…" and "Explain…". Every ask falls back to the plain
  *  yes/no `confirm` until it is rebuilt without a host UI import, because omp 19 refuses to load an
  *  extension that imports pi's TUI package.
- *  HACK: remove when the dialog is rebuilt (TODO(TODO.md: Urgent: the gate does not load on omp 19), step 2). */
+ *  HACK: remove when the dialog is rebuilt (TODO(TODO.md: Restore the rich ask dialog on omp 19), step 2). */
 async function pickAsk(_ui: UiContext, _spec: ApproveDialogSpec, _signal?: AbortSignal): Promise<AskChoice | undefined> {
 	return undefined;
 }
