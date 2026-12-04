@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-05
+
 ### Fixed
 
 - The gate loads on omp 19 again. omp 19 refuses any import of `@earendil-works/pi-tui`, so the extension failed to load and omp ran without the gate. The ask dialog no longer imports pi's TUI package, and the package no longer declares it as a dependency ([docs/host-contract.md](docs/host-contract.md)).
