@@ -21,7 +21,7 @@ a choice that keeps the gate predictable wins over one that is shorter. Comments
 ## Types
 
 - Type boundaries as `unknown` and narrow them: a tool call's input is `Record<string, unknown>`, and every field
-  is checked with `typeof` before use. `extensions/`, `probe/` and `tools/` hold no `any`; biome enforces it.
+  is checked with `typeof` before use. `extensions/`, `probe/` and `dev-tools/` hold no `any`; biome enforces it.
 - Give each `as` cast a comment saying why it is safe at runtime, `as unknown as` included.
 - Model a value that takes one of several shapes as a discriminated union (`Verdict`, `RuleResult`, the
   `toolAccess` result), and handle it with a `switch` that ends in a `never` check, so a new variant fails the

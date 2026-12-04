@@ -36,7 +36,7 @@ export { allowAdmits, BASH_MAX_MATCH_LEN, gitPushForce, isForceFlag } from "./sh
 export { shellWords } from "./shell-words.ts";
 export { type RulesLoadReport, SessionState } from "./state.ts";
 export { subagentIdentity } from "./subagent.ts";
-export { type AskChoice, type AskDecision, approveCodeMarkdown, buildApproveDialog, displaySafe, renderJevBar } from "./ui/dialog.ts";
+export { type AskChoice, type AskDecision, approveCodeMarkdown, displaySafe, renderJevBar } from "./ui/dialog.ts";
 export { type FooterInfo, renderFooter } from "./ui/footer.ts";
 
 // ============================================================================

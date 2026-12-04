@@ -21,7 +21,8 @@ whole point. Test behavior through the real entry points: `toolCall` in `tests/`
   and the last entry repeats. Read what the model was sent from `h.calls`, and the UI stubs from `h.notifies`,
   `h.confirms` and `h.selectPicks`.
 - Drive the real ask dialog with `driveDialogs` (the EXPLAIN-GATE tests) or `driveMouseDialog` (the mouse-click
-  tests), which replay key scripts against `buildApproveDialog` through a fake `ui.custom`.
+  tests), which replay key scripts against the dialog through a fake `ui.custom`. Both are skipped until the dialog
+  is rebuilt without a host UI import; until then an ask reaches `ui.confirm`, which the harness counts in `h.confirms`.
 - Make every temporary directory with `makeTempDir(parent, prefix)` (or `withTempDir`), never `fs.mkdtempSync`
   directly; a test pins that. For a `describe`-level fixture, name it with `plannedTempDir` and create it in
   `beforeAll`, because a `describe` body runs even when a filter skips the group. The file's last `afterAll` fails

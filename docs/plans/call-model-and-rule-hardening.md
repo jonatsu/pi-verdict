@@ -561,7 +561,7 @@ leaves rule allows and denies unaudited (the `AuditRecord` comment at `:2626`), 
 - **(a) Compact rule-verdict records.** With `audit` on, record each rule-layer verdict as a compact record: time,
   session, tool, verdict, source, and rule id or ask source. It carries no input and no path. This gives the share of
   calls each layer decides.
-- **(b) `tools/replay.ts` (`bun run replay`).** It reads the audit files read-only and re-runs `adjudicate` for each
+- **(b) `dev-tools/replay.ts` (`bun run replay`).** It reads the audit files read-only and re-runs `adjudicate` for each
   gray-zone record with the current build, under a temporary agent dir and a classifier stub that returns a sentinel.
   It reports counts:
   - records still gray;
@@ -635,14 +635,14 @@ This settles the tool-access plan's open loader question.
   signature included, when `ownFile` is `<agentDir>/extensions/pi-verdict/index.ts`, and the package root for an omp
   plugin install. The first commit therefore pins that with a test (proven by breaking the code), and the commit that
   moves the file adds a test that the sibling modules of the installed copy are protected.
-- **Publishing and provenance.** Update the `package.json` `files` whitelist to the directory. `tools/provenance.ts`
+- **Publishing and provenance.** Update the `package.json` `files` whitelist to the directory. `dev-tools/provenance.ts`
   hashes a fixed two-file list and must hash every shipped file. The consumer's single-file sha256 check changes
   with it.
 - **Install by copy.** `AGENTS.md` tells the user to copy `extensions/pi-verdict.ts` into the agent's `extensions/`.
   If an old single-file copy sits beside a new directory copy, both load, and two gates register the same flags,
   commands and shortcut. The CHANGELOG and README must give the exact migration: delete the old file, then copy the
   directory. Git-spec installs need no action.
-- **Imports.** The probe, the tests and `tools/` import from the new paths.
+- **Imports.** The probe, the tests and `dev-tools/` import from the new paths.
 
 ## Interaction with the tool-access plan
 

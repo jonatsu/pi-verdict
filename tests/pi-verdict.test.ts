@@ -10,6 +10,8 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { renderReport, replayAudit } from "../dev-tools/replay.ts";
+import { verifyRulebook } from "../dev-tools/rules-verify.ts";
 import { agentDirPath, OWN_FILE_PATH } from "../extensions/pi-verdict/agent-dir.ts";
 import { allowOperandsAdmit, MAX_GRADED_OPERANDS } from "../extensions/pi-verdict/allow-operands.ts";
 import { buildTranscript } from "../extensions/pi-verdict/classifier.ts";
@@ -53,8 +55,6 @@ import {
 	readHostHandlerBudget,
 	subagentAskWindow,
 } from "../extensions/pi-verdict/subagent.ts";
-import { renderReport, replayAudit } from "../tools/replay.ts";
-import { verifyRulebook } from "../tools/rules-verify.ts";
 
 // ── Stub utilities ───────────────────────────────────────
 
@@ -6081,7 +6081,34 @@ describe("approve dialog routing", () => {
 		};
 	}
 
-	test("rich dialog: Down + Enter declines without calling confirm; renders command and options", async () => {
+	test("declineDetail: single line, trimmed, absent when blank", () => {
+		expect(declineDetail("user declined", "a\r\nb")).toBe('user declined, saying: "a b"');
+		expect(declineDetail("user declined", undefined)).toBe("user declined");
+		expect(declineDetail("user declined", "   ")).toBe("user declined");
+	});
+
+	test("every model payload of one ask, first layer and fallback, carries the redacted transcript (ADR-0002)", async () => {
+		const base = "/tmp/pv-every-payload-confirm";
+		const h = session({ denyPaths: [base], classifierFallbackModel: "mock/fb" });
+		h.findMap = { "mock/fb": { id: "fb-model" } };
+		h.branch.push({
+			type: "message",
+			message: { role: "assistant", content: [{ type: "toolCall", name: "read", arguments: { path: `${base}/secret.txt` } }] },
+		});
+		// Both first-layer attempts fail and the fallback asks; the human answers through confirm.
+		h.responses = [new Error("first layer down"), new Error("first layer down"), { text: "<verdict>ask</verdict> needs a human" }];
+		await toolCall(h, "bash", { command: "cargo build" });
+		expect(h.calls.map((c) => c.model)).toEqual(["mock/glm", "mock/glm", "fb-model"]);
+		expect(h.confirms).toBe(1);
+		for (const call of h.calls) {
+			const msg = String(call.messages[0].content);
+			expect(msg).not.toContain(base);
+			expect(msg).toContain("<protected-path>");
+		}
+	});
+
+	// TODO(TODO.md: Urgent: the gate does not load on omp 19): step 2 rebuilds the rich dialog; the skipped tests below are its acceptance tests.
+	test.skip("rich dialog: Down + Enter declines without calling confirm; renders command and options", async () => {
 		const h = session({});
 		h.responses = [{ text: "<verdict>ask</verdict> needs a human" }];
 		const rendered: string[] = [];
@@ -6092,7 +6119,7 @@ describe("approve dialog routing", () => {
 		for (const s of ["cargo build", "Yes", "No", "Classifier opinion: needs a human"]) expect(rendered[0]).toContain(s);
 	});
 
-	test("rich dialog: Enter on the default allows", async () => {
+	test.skip("rich dialog: Enter on the default allows", async () => {
 		const h = session({});
 		h.responses = [{ text: "<verdict>ask</verdict> needs a human" }];
 		driveDialog(h, ["\r"], []);
@@ -6100,7 +6127,7 @@ describe("approve dialog routing", () => {
 		expect(h.confirms).toBe(0);
 	});
 
-	test("rich dialog: a jev ask reason renders the bar legend and the concern", async () => {
+	test.skip("rich dialog: a jev ask reason renders the bar legend and the concern", async () => {
 		const h = session({});
 		h.responses = [{ text: "<verdict>ask</verdict> jev: ask 63% (confidence 45%; allow 35%, deny 2%) — concern: network operation" }];
 		const rendered: string[] = [];
@@ -6113,7 +6140,7 @@ describe("approve dialog routing", () => {
 		expect(rendered[0]).toContain("━");
 	});
 
-	test("rich dialog: the confidence floor shows as a tick and in the legend", async () => {
+	test.skip("rich dialog: the confidence floor shows as a tick and in the legend", async () => {
 		const h = session({ classifierMinConfidence: 40 });
 		h.responses = [{ text: "<verdict>ask</verdict> jev: ask 63% (confidence 45%; allow 35%, deny 2%)" }];
 		const rendered: string[] = [];
@@ -6124,7 +6151,8 @@ describe("approve dialog routing", () => {
 	});
 });
 
-describe("EXPLAIN-GATE role and decline explanation", () => {
+// TODO(TODO.md: Urgent: the gate does not load on omp 19): step 2 rebuilds the rich dialog; these tests are its acceptance tests.
+describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 	const ANSI = /\x1b\[[0-9;]*m/g;
 	const DOWN = "\x1b[B";
 	const ASK = { text: "<verdict>ask</verdict> needs a human" };
@@ -6283,12 +6311,6 @@ describe("EXPLAIN-GATE role and decline explanation", () => {
 		expect(h.calls).toHaveLength(0);
 	});
 
-	test("declineDetail: single line, trimmed, absent when blank", () => {
-		expect(declineDetail("user declined", "a\r\nb")).toBe('user declined, saying: "a b"');
-		expect(declineDetail("user declined", undefined)).toBe("user declined");
-		expect(declineDetail("user declined", "   ")).toBe("user declined");
-	});
-
 	test("the EXPLAIN-GATE prompt's transcript is redacted exactly like the classifier's (F10)", async () => {
 		const base = "/tmp/pv-explain-redact";
 		const h = session({ denyPaths: [base] });
@@ -6352,7 +6374,8 @@ describe("EXPLAIN-GATE role and decline explanation", () => {
 
 // ── subagent gate (omp ctx.agent.kind = "sub") ───────────
 
-describe("ask dialog mouse clicks", () => {
+// TODO(TODO.md: Urgent: the gate does not load on omp 19): step 2 rebuilds the rich dialog; these tests are its acceptance tests.
+describe.skip("ask dialog mouse clicks", () => {
 	const ANSI = /\x1b\[[0-9;]*m/g;
 	const DOWN = "\x1b[B";
 	const UP = "\x1b[A";
@@ -6772,18 +6795,15 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 		const SHORT_BUDGET = { ms: HOST_BUDGET_MARGIN_MS + 500, configured: false };
 		const EXPIRED = "subagent ask expired before omp's handler timeout";
 
-		/** Rich root dialog that never settles on its own: it closes only through the dialog's abort. */
+		/** Root confirm that never settles on its own: it closes only through the dialog's abort. */
 		const neverAnswered = (root: Harness, titles: string[]): void => {
-			root.ctx.ui.custom = (factory: (...args: any[]) => any) =>
-				new Promise((resolve) => {
-					const component = factory(
-						{ requestRender() {} },
-						{ fg: (_c: string, t: string) => t, bold: (t: string) => t },
-						undefined,
-						resolve,
-					);
-					titles.push(component.render(120).join("\n"));
-				});
+			root.ctx.ui.confirm = (title: string, _m: string, o?: { signal?: AbortSignal }) => {
+				root.confirms++;
+				titles.push(title);
+				const { promise, resolve } = Promise.withResolvers<boolean>();
+				o?.signal?.addEventListener("abort", () => resolve(false), { once: true });
+				return promise;
+			};
 		};
 
 		test("a subagent ask on the root UI closes before the host budget ends and pi-verdict blocks the call", async () => {
@@ -6840,7 +6860,6 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 					async (root, sub) => {
 						const titles: string[] = [];
 						neverAnswered(root, titles);
-						hangUntilAbort(root);
 						sub.responses = [ASK, ALLOW];
 						const r = await toolCall(sub, "bash", { command: "cargo build" });
 						expect(titles).toHaveLength(0);
@@ -6864,14 +6883,14 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 				await withBridge(
 					{ audit: true, subagentAskTimeoutMs: 60_000, denyPaths: [SENS] },
 					async (root, sub) => {
-						let customs = 0;
 						let releaseRoot: (() => void) | undefined;
-						root.ctx.ui.custom = () =>
-							new Promise((resolve) => {
-								customs++;
-								releaseRoot = () => resolve("yes");
-							});
-						hangUntilAbort(root);
+						root.ctx.ui.confirm = (_t: string, _m: string, o?: { signal?: AbortSignal }) => {
+							root.confirms++;
+							const { promise, resolve } = Promise.withResolvers<boolean>();
+							if (root.confirms === 1) releaseRoot = () => resolve(true);
+							o?.signal?.addEventListener("abort", () => resolve(false), { once: true });
+							return promise;
+						};
 						const rootCall = toolCall(root, "read", { path: path.join(SENS, "root.md") });
 						await flush(() => releaseRoot !== undefined);
 						const r = await toolCall(sub, "read", { path: path.join(SENS, "x.md") });
@@ -6881,8 +6900,7 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 						releaseRoot?.();
 						expect(await rootCall).toBeUndefined();
 						await flush(() => false); // give the queued subagent function its turn
-						expect(customs).toBe(1);
-						expect(root.confirms).toBe(0);
+						expect(root.confirms).toBe(1);
 					},
 					{ hostBudget: DIALOG_BUDGET },
 				);
@@ -6892,20 +6910,18 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 		}, 15_000);
 
 		test("a queued subagent dialog shows the time left when it opens, not when it was queued", async () => {
-			const { initTheme } = await import("@earendil-works/pi-coding-agent");
-			initTheme("dark", false); // the root's classifier ask renders its command as Markdown
 			await withBridge(
 				{ subagentAskTimeoutMs: 60_000, denyPaths: [SENS] },
 				async (root, sub) => {
 					const titles: string[] = [];
 					let releaseRoot: (() => void) | undefined;
-					root.ctx.ui.custom = (factory: (...args: any[]) => any) =>
-						new Promise((resolve) => {
-							const theme = { fg: (_c: string, t: string) => t, bold: (t: string) => t };
-							const component = factory({ requestRender() {} }, theme, undefined, resolve);
-							titles.push(component.render(120).join("\n"));
-							if (titles.length === 1) releaseRoot = () => resolve("yes");
-						});
+					root.ctx.ui.confirm = (title: string, _m: string, o?: { signal?: AbortSignal }) => {
+						titles.push(title);
+						const { promise, resolve } = Promise.withResolvers<boolean>();
+						if (titles.length === 1) releaseRoot = () => resolve(true);
+						o?.signal?.addEventListener("abort", () => resolve(false), { once: true });
+						return promise;
+					};
 					root.responses = [ASK];
 					const rootCall = toolCall(root, "bash", { command: "cargo build" });
 					await flush(() => releaseRoot !== undefined);
@@ -10214,5 +10230,22 @@ describe("command rules (ADR-0013)", () => {
 		const problems = verifyRulebook(book);
 		expect(problems).toHaveLength(1);
 		expect(problems[0]).toContain("tests[2]");
+	});
+});
+
+// omp logs a failed extension load and keeps running without the gate, so a load failure is silent.
+describe("loadable on omp (docs/host-contract.md)", () => {
+	const repoRoot = path.join(import.meta.dir, "..");
+
+	test("no shipped file names pi's TUI package, which omp refuses to load", () => {
+		const tuiPackage = "@earendil-works/" + "pi-tui";
+		const shipped = [...new Bun.Glob("extensions/**/*.ts").scanSync(repoRoot)];
+		expect(shipped).toContain("extensions/pi-verdict/index.ts");
+		expect(shipped.filter((f) => fs.readFileSync(path.join(repoRoot, f), "utf8").includes(tuiPackage))).toEqual([]);
+	});
+
+	test("the package root holds no directory omp loads from an installed extension package", () => {
+		const discovered = ["tools", "skills", "hooks", "commands", "rules", "prompts", ".mcp.json", "mcp.json"];
+		expect(discovered.filter((name) => fs.existsSync(path.join(repoRoot, name)))).toEqual([]);
 	});
 });

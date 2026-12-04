@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The gate loads on omp 19 again. omp 19 refuses any import of `@earendil-works/pi-tui`, so the extension failed to load and omp ran without the gate. The ask dialog no longer imports pi's TUI package, and the package no longer declares it as a dependency ([docs/host-contract.md](docs/host-contract.md)).
+- omp no longer runs the repository's development scripts at startup. omp loads every `.ts` file in an installed package's `tools/` directory as a custom tool, and a git install holds the whole repository, so each start ran the coverage, provenance and release-check scripts. They now live in `dev-tools/`; the `bun run` script names are unchanged.
+
+### Removed
+
+- **BREAKING**: every ask uses the host's plain yes/no `confirm` on pi and omp until the rich ask dialog is rebuilt without a host UI import. Until then the "No, with explanation…" and "Explain…" options, the code preview, the jev bar and mouse clicks are unavailable. Fail directions are unchanged: a headless ask still denies, and a subagent ask still closes before omp's handler budget ends. `buildApproveDialog` is no longer exported.
+
 ## [0.28.0] - 2026-11-10
 
 ### Added

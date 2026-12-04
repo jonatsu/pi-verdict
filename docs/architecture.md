@@ -31,6 +31,7 @@ sequenceDiagram
   opt verdict is ask
     Handler->>User: dialog (root UI)
     User-->>Handler: yes / no / no with explanation
+    Note over Handler,User: plain yes/no confirm until the dialog is rebuilt (omp 19 hotfix)
   end
   Handler-->>Host: undefined (run) or { block, reason }
   Host-->>Agent: tool result or block reason
@@ -195,7 +196,7 @@ flowchart TD
   Kind -->|allow| Run[run the tool]
   Kind -->|deny| Block[block with reason, notify]
   Kind -->|ask| Who{whose call?}
-  Who -->|"root session: handleRootCall"| Dialog["dialog on its own UI<br/>Yes / No / No with explanation / Explain"]
+  Who -->|"root session: handleRootCall"| Dialog["dialog on its own UI<br/>Yes / No / No with explanation / Explain<br/>(plain yes/no until rebuilt)"]
   Who -->|"subagent (omp): handleSubagentAsk"| Gate{subagentGate}
   Gate -->|off| Run
   Gate -->|auto, or no root UI| Second["finishWithoutHuman → resolveAskWithoutHuman:<br/>second model, only an explicit allow runs"]

@@ -55,13 +55,13 @@ Two independent extensions in `extensions/` (no `src/`, no build step; TypeScrip
 1. `classifyByRules` → `RuleResult{allow|deny|gray|ask}`. Every file-tool layer reads its targets from the tool-access adapter `toolAccess` (ADR-0009), graded in every form the host can resolve the path to (`hostPathForms`), worst grade winning. Order: self-protection (ADR-0005: a hard, config-exempt deny over the gate's own files) → built-in deny floor (`BASH_DANGER_RULES`, path sensitivity S0–S5 via `classifyPath`; off with `builtinDenyFloor:false`) → user `deny` regexes → forced `.omp` gate (`gateOmpDir`, default off) ask → `denyPaths` ask (also a call the strict redactor matches) → code-loading ask (ADR-0011: a write where the host loads code in later sessions; off with `builtinDenyFloor:false`) → over-cap action ask → user `allow` regexes / `tools` exact-name exemption → opaque-call ask → gray. Deny beats allow. There is **no built-in allowlist** (`research/rule-layer-security-audit.md`).
 2. Gray zone → `classifyWithModel` (per-attempt cap `CLASSIFIER_TIMEOUT_MS`, inside the end-to-end budget `ADJUDICATION_BUDGET_MS`; a timed-out attempt is never retried). Response MUST start with `<verdict>allow|ask|deny</verdict>` (verdict prefix contract) or it fails closed.
 3. Post-classifier: `confidenceDemotion` (`classifierMinConfidence`, jev only) → `runConfidenceCascade` to `classifierFallbackModel` (`enforce` default | `shadow`; a demoted deny can never become an auto allow; ADR-0004).
-4. Presentation: single point `presentVerdict` (`present.ts`). Block text via `blockReason(state, tag, detail)` → `[auto-mode <tag> block] BLOCKED — ...`. `Verdict.detail` is UI-only; protected-path plaintext MUST NOT reach the agent, notifications, or any model (ADR-0002 existence hint only). Asks go through `confirmAsk` (rich dialog → `AskDecision`): Yes / No / "No, with explanation…" (user text → `declineDetail` → block reason) / "Explain…" (EXPLAIN-GATE role, `explainGate`; display-only output, **never offered for protected-path asks** — same ADR-0002 rule).
+4. Presentation: single point `presentVerdict` (`present.ts`). Block text via `blockReason(state, tag, detail)` → `[auto-mode <tag> block] BLOCKED — ...`. `Verdict.detail` is UI-only; protected-path plaintext MUST NOT reach the agent, notifications, or any model (ADR-0002 existence hint only). Asks go through `confirmAsk` (→ `AskDecision`). Until the rich dialog is rebuilt without a host UI import (TODO.md, omp 19 item, step 2), every ask is the host's plain yes/no `confirm`; the rebuilt dialog offers Yes / No / "No, with explanation…" (user text → `declineDetail` → block reason) / "Explain…" (EXPLAIN-GATE role, `explainGate`; display-only output, **never offered for protected-path asks** — same ADR-0002 rule).
 
 **Fail direction**: closed. Classifier error / timeout / no model / malformed output ⇒ deny (`source:"fail-closed"`). No UI (`pi -p`, json, rpc) ⇒ every `ask` degrades to deny with `degraded:true`. Config errors ⇒ empty rules with the floor ON plus a notification, **and `policyDegraded` (ADR-0010): a config parse/load failure, a trusted-project parse/shape failure, or any skipped `deny`/`denyPaths` entry withholds every model-originated allow — first layer + cascade → ask (`source:"degraded-policy"`), subagent second model → denied outright — and suspends user `allow`/`tools` for the session; named in the footer badge, `/automode`, every block reason, and a session-start warning**. The extension is never disabled. Audit write failures are fail-soft.
 
 **Subagents** (omp): a subagent session's ask goes to the root session's UI (`root-ui.ts`); with no root UI, or `subagentGate: "auto"`, it resolves without a human through `resolveAskWithoutHuman`, which consults `classifierFallbackModel` and denies everything else. omp does not pause its per-handler budget for a dialog on the root UI, so a subagent's ask closes before that budget ends (`readHostHandlerBudget`, `subagentAskWindow`; `docs/host-contract.md`).
 
-**State**: `SessionState` (fallback stats, `userRules`, audit log, `policyDegraded`, `denyPathBases`, the per-session shell-state record `shellStates`) inside one instance's `GateRuntime`. Module-level: root UI and dialog queue (`root-ui.ts`); caches `completionCache`, `TEMPERATURE_REJECTED_MODELS`, `dialogModules`.
+**State**: `SessionState` (fallback stats, `userRules`, audit log, `policyDegraded`, `denyPathBases`, the per-session shell-state record `shellStates`) inside one instance's `GateRuntime`. Module-level: root UI and dialog queue (`root-ui.ts`); caches `completionCache`, `TEMPERATURE_REJECTED_MODELS`.
 
 **Dual host**: real pi and omp. Adapter detects omp by `"logger" in pi && "typebox" in pi`. Model calls go through `ctx.modelRegistry.complete` when present, else the `compatLoader` fallback (omp 18 shape). The omp host source for path and loader behavior is cloned under `.scratch/research/oh-my-pi` (git-ignored); check its version against the installed `omp --version` before citing it.
 
@@ -74,7 +74,7 @@ Two independent extensions in `extensions/` (no `src/`, no build step; TypeScrip
 | `extensions/` | Shipped runtime code (the two extensions above) |
 | `tests/` | `bun:test` suites, one per extension file |
 | `probe/` | The shared gate-testing contract: `cases.ts` (the case table), `probe.ts` (three-run runner), `fixtures.ts`, `consumer-policy.json`, `README.md`. Dev artifact; not shipped |
-| `tools/` | `provenance.ts`, `coverage.ts` (generates `docs/coverage.md`), `release-check.ts`, `replay.ts` (re-runs recorded gray-zone calls against the current build), `rules-verify.ts` (runs rulebook fixtures against the command-rule matcher). Dev artifacts; not shipped |
+| `dev-tools/` | `provenance.ts`, `coverage.ts` (generates `docs/coverage.md`), `release-check.ts`, `replay.ts` (re-runs recorded gray-zone calls against the current build), `rules-verify.ts` (runs rulebook fixtures against the command-rule matcher). Dev artifacts; not shipped |
 | `docs/` | Reference docs, plans and ADRs (routed in "Where to Read"); `agents/` is skill config, not product docs |
 | `.agents/rules/` | Repository rules for agents (`pv-*.md`); `.claude/rules/` holds symlinks to them |
 | `research/` | Evidence notes + offline sims (`cache-sim/`, `rule-engine-sim/`); not part of tests/typecheck |
@@ -85,7 +85,7 @@ Two independent extensions in `extensions/` (no `src/`, no build step; TypeScrip
 
 ```bash
 bun install                 # use --frozen-lockfile in CI; bun.lock must match package.json
-bun run typecheck           # tsc --noEmit -p tsconfig.json (extensions/, probe/, tools/)
+bun run typecheck           # tsc --noEmit -p tsconfig.json (extensions/, probe/, dev-tools/)
 bun test                    # all tests
 bun test tests/pi-verdict.test.ts
 bun test -t "<substring>"   # filter by test name
@@ -97,7 +97,7 @@ bun run replay              # count how the current build decides the audit log'
 bun run rules-verify        # run rulebook `tests` fixtures against the command-rule matcher (file args, else the configured commandRuleFiles)
 ```
 
-`lint`/`format` scripts exist (`mise exec -- biome …`) and `biome.json` is the config; CI runs `biome ci .` over `extensions/`, `tests/`, `probe/` and `tools/` (`tests/` alone may use `any`). Run the full set in `pv-typescript.md`'s "Done" after any change to `extensions/`, `probe/`, or `tools/`. For headless smoke-testing of a build, see "Smoke-testing" below.
+`lint`/`format` scripts exist (`mise exec -- biome …`) and `biome.json` is the config; CI runs `biome ci .` over `extensions/`, `tests/`, `probe/` and `dev-tools/` (`tests/` alone may use `any`). Run the full set in `pv-typescript.md`'s "Done" after any change to `extensions/`, `probe/`, or `dev-tools/`. For headless smoke-testing of a build, see "Smoke-testing" below.
 
 ## Domain Conventions
 
@@ -126,7 +126,7 @@ bun run rules-verify        # run rulebook `tests` fixtures against the command-
 
 ## Testing & QA
 
-- Runner `bun:test`. `tests/` is **not** typechecked; `probe/` and `tools/` are (they are `tsc`-included and biome-strict). No coverage threshold. Harness, fixtures and test-writing rules: `.agents/rules/pv-tests.md`.
+- Runner `bun:test`. `tests/` is **not** typechecked; `probe/` and `dev-tools/` are (they are `tsc`-included and biome-strict). No coverage threshold. Harness, fixtures and test-writing rules: `.agents/rules/pv-tests.md`.
 - `bun run probe` is the shared case-table contract (see `probe/README.md`): one case asserts the layer that decides a call, across three runs (A headless, B interactive, C consumer policy). `docs/coverage.md` is generated from the case table and CI checks it fresh.
 - `research/` sims need external data (a private Langfuse instance / local session logs) and aren't reproducible offline; don't run them as part of QA.
 

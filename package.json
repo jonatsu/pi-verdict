@@ -49,18 +49,17 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"test": "bun test",
 		"probe": "bun run probe/probe.ts",
-		"coverage": "bun run tools/coverage.ts",
-		"provenance": "bun run tools/provenance.ts",
-		"release-check": "bun run tools/release-check.ts",
-		"replay": "bun run tools/replay.ts",
-		"rules-verify": "bun run tools/rules-verify.ts",
+		"coverage": "bun run dev-tools/coverage.ts",
+		"provenance": "bun run dev-tools/provenance.ts",
+		"release-check": "bun run dev-tools/release-check.ts",
+		"replay": "bun run dev-tools/replay.ts",
+		"rules-verify": "bun run dev-tools/rules-verify.ts",
 		"lint": "mise exec -- biome lint .",
 		"format": "mise exec -- biome format --write ."
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-ai": ">=0.84.0",
-		"@earendil-works/pi-coding-agent": ">=0.84.0",
-		"@earendil-works/pi-tui": ">=0.84.0"
+		"@earendil-works/pi-coding-agent": ">=0.84.0"
 	},
 	"peerDependenciesMeta": {
 		"@earendil-works/pi-ai": {
@@ -68,15 +67,11 @@
 		},
 		"@earendil-works/pi-coding-agent": {
 			"optional": true
-		},
-		"@earendil-works/pi-tui": {
-			"optional": true
 		}
 	},
 	"devDependencies": {
 		"@earendil-works/pi-ai": "0.84.3",
 		"@earendil-works/pi-coding-agent": "0.84.3",
-		"@earendil-works/pi-tui": "0.84.3",
 		"@types/node": "^26.3.0",
 		"typescript": "^7.0.2"
 	}
