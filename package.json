@@ -52,6 +52,7 @@
 		"coverage": "bun run dev-tools/coverage.ts",
 		"provenance": "bun run dev-tools/provenance.ts",
 		"release-check": "bun run dev-tools/release-check.ts",
+		"release-notes": "bun run dev-tools/release-notes.ts",
 		"replay": "bun run dev-tools/replay.ts",
 		"rules-verify": "bun run dev-tools/rules-verify.ts",
 		"lint": "mise exec -- biome lint .",

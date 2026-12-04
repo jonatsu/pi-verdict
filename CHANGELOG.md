@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Pushing a version tag now publishes the package and creates the GitHub release; the release body is the version's section of this file (`bun run release-notes`). `bun run release-check` fails when that section is missing or empty.
+
 ## [0.29.0] - 2026-12-05
 
 ### Fixed

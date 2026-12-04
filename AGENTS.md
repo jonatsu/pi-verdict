@@ -74,7 +74,7 @@ Two independent extensions in `extensions/` (no `src/`, no build step; TypeScrip
 | `extensions/` | Shipped runtime code (the two extensions above) |
 | `tests/` | `bun:test` suites, one per extension file |
 | `probe/` | The shared gate-testing contract: `cases.ts` (the case table), `probe.ts` (three-run runner), `fixtures.ts`, `consumer-policy.json`, `README.md`. Dev artifact; not shipped |
-| `dev-tools/` | `provenance.ts`, `coverage.ts` (generates `docs/coverage.md`), `release-check.ts`, `replay.ts` (re-runs recorded gray-zone calls against the current build), `rules-verify.ts` (runs rulebook fixtures against the command-rule matcher). Dev artifacts; not shipped |
+| `dev-tools/` | `provenance.ts`, `coverage.ts` (generates `docs/coverage.md`), `release-check.ts`, `release-notes.ts` (prints a version's CHANGELOG section), `replay.ts` (re-runs recorded gray-zone calls against the current build), `rules-verify.ts` (runs rulebook fixtures against the command-rule matcher). Dev artifacts; not shipped |
 | `docs/` | Reference docs, plans and ADRs (routed in "Where to Read"); `agents/` is skill config, not product docs |
 | `.agents/rules/` | Repository rules for agents (`pv-*.md`); `.claude/rules/` holds symlinks to them |
 | `research/` | Evidence notes + offline sims (`cache-sim/`, `rule-engine-sim/`); not part of tests/typecheck |
@@ -92,7 +92,8 @@ bun test -t "<substring>"   # filter by test name
 bun run probe               # the shared case-table contract; --filter "<label>" runs a subset
 bun run coverage            # regenerate docs/coverage.md from probe/cases.ts
 bun run provenance          # sha256 of the committed extension blobs at HEAD
-bun run release-check       # package.json version == annotated tag v<version> (local pre-tag gate)
+bun run release-check       # package.json version == annotated tag v<version>, CHANGELOG section present (local pre-tag gate)
+bun run release-notes       # print a version's CHANGELOG section, the GitHub release body (default: package.json version)
 bun run replay              # count how the current build decides the audit log's gray-zone calls (--agent-dir, --show; private data, not CI)
 bun run rules-verify        # run rulebook `tests` fixtures against the command-rule matcher (file args, else the configured commandRuleFiles)
 ```
@@ -121,7 +122,7 @@ bun run rules-verify        # run rulebook `tests` fixtures against the command-
 - **Bun** is the package manager and test runner (`bun.lock` committed; it records no package version, so a version bump leaves it unchanged). **TypeScript** (`tsc`) for typechecking only. Node 22 is used only in `publish.yml` for `npm pack/publish`.
 - Zero runtime dependencies; the pi package is an optional peer dep. Don't add runtime deps without a strong reason.
 - Package name is `@jonatsu/pi-verdict` (renamed from `@frapetti-dev/pi-verdict`). The deployment installs via the git spec; GitHub Packages publishing requires the scope to match `@jonatsu`.
-- CI (`ci.yml`): `bun install --frozen-lockfile` → `bun run typecheck` → `biome ci .` → `bun test` → `bun run probe` → `bun run coverage && git diff --exit-code docs/coverage.md`. Publish (`publish.yml`, on GitHub Release): tag must equal `v` + `package.json` version and HEAD must be the tag commit, then typecheck + test + publish.
+- CI (`ci.yml`): `bun install --frozen-lockfile` → `bun run typecheck` → `biome ci .` → `bun test` → `bun run probe` → `bun run coverage && git diff --exit-code docs/coverage.md`. Publish (`publish.yml`, on a pushed `v*` tag or `workflow_dispatch`): tag must equal `v` + `package.json` version, HEAD must be the tag commit and the CHANGELOG section must exist, then typecheck + test + publish (skipped when the version is already published), then the GitHub release (see "Release").
 - Keep `PI_CODING_AGENT_DIR` and home-relative fixtures cross-platform; Windows path separators are handled in code. The dev host is native Linux and CI runs only `ubuntu-latest`, so the win32 and darwin branches (fixed at module load from `process.platform`) are untested; their tests skip. WSL drive aliases are tested by setting `WSL_DISTRO_NAME`.
 
 ## Testing & QA
@@ -164,10 +165,10 @@ Spawn a sub-instance that loads only the repo copy, against a throwaway agent di
 ## Release
 
 - Before the bump, diff the exported API against the last tag (`git diff vPREV -- extensions/pi-verdict/index.ts` plus the signatures of `SessionState`, `AdjudicateEnv`, `adjudicate` and `RuleContext`, and the output of any exported function whose behavior changed), and list every change in `CHANGELOG.md`: agent-setup's gate check calls these directly.
-- Sequence: `chore(release): bump version` commit (bump `package.json` version; move `## [Unreleased]` to `## [X.Y.Z] - <date>`) + annotated tag `vX.Y.Z` + `bun run release-check` + push + GitHub Release. `gh release` commands are blocked by the built-in deny floor, so the user runs them from their own terminal.
+- Sequence: `chore(release): bump version` commit (bump `package.json` version; move `## [Unreleased]` to `## [X.Y.Z] - <date>`) + annotated tag `vX.Y.Z` + `bun run release-check` (also fails when the tagged CHANGELOG has no `## [X.Y.Z]` section) + `git push origin main vX.Y.Z`, which the user authorizes. The tag push does the rest; nobody runs `gh release`.
 - After the Publish run passes, send the agent-setup session a pin note: the tag commit and tag object, the security fixes, the behavior changes for the deployed policy (`agents/omp/pi-verdict.json` there), the exported-API changes, and cases worth adding to its `check-omp-gate` suite. The CHANGELOG section is the source; the note adds only the policy-specific reading.
 - This checkout has three remotes (`origin` = `jonatsu/pi-verdict`, `frapetti` = `frapetti-dev/pi-verdict`, `upstream` = the original `jesset/pi-verdict`). `gh` defaults to `jonatsu/pi-verdict` through `gh repo set-default`, which is local git config; in a fresh clone, run `gh repo set-default jonatsu/pi-verdict` first, because otherwise `gh` may query the original repository.
-- Publishing is automated: Release published → `.github/workflows/publish.yml` (tag/version double-check + typecheck + tests + publish to GitHub Package Registry). The workflow runs as it stands at the tagged commit.
+- Publishing is automated: a pushed `v*` tag → `.github/workflows/publish.yml`: the `publish` job (tag/version double-check + typecheck + tests + publish to GitHub Package Registry), then the `release` job, which creates the GitHub release from `bun run release-notes` (the version's CHANGELOG section). The workflow runs as it stands at the tagged commit; `workflow_dispatch` with a tag reruns it, and a rerun skips the publish when the version is already out, so a failed release job can be recovered.
 
 ## Git & Workflow Conventions
 

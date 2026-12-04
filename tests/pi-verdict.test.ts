@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { changelogSection } from "../dev-tools/release-notes.ts";
 import { renderReport, replayAudit } from "../dev-tools/replay.ts";
 import { verifyRulebook } from "../dev-tools/rules-verify.ts";
 import { agentDirPath, OWN_FILE_PATH } from "../extensions/pi-verdict/agent-dir.ts";
@@ -10230,6 +10231,31 @@ describe("command rules (ADR-0013)", () => {
 		const problems = verifyRulebook(book);
 		expect(problems).toHaveLength(1);
 		expect(problems[0]).toContain("tests[2]");
+	});
+});
+
+describe("release notes from CHANGELOG.md", () => {
+	const changelog = `## [Unreleased]
+
+## [0.29.0] - 2026-12-05
+
+### Fixed
+
+- a fix
+
+## [0.2.0] - 2026-01-01
+
+- old
+`;
+
+	test("the body is the version's own section, up to the next heading", () => {
+		expect(changelogSection(changelog, "0.29.0")).toBe("### Fixed\n\n- a fix");
+		expect(changelogSection(changelog, "0.2.0")).toBe("- old");
+	});
+
+	test("a missing or empty section yields no notes, so the release stops", () => {
+		expect(changelogSection(changelog, "0.2")).toBeNull();
+		expect(changelogSection(changelog, "Unreleased")).toBeNull();
 	});
 });
 

@@ -1,13 +1,14 @@
-# Publish trigger: GitHub Release (published) or manual workflow_dispatch (tag input).
-# Publishes @jonatsu/pi-verdict to the GitHub Package Registry (npm.pkg.github.com),
-# authenticated with the workflow's own GITHUB_TOKEN (packages: write) — no external
-# registry account or trusted-publisher setup required.
+# Publish trigger: a pushed version tag (vX.Y.Z), or manual workflow_dispatch (tag input).
+# Publishes @jonatsu/pi-verdict to the GitHub Package Registry (npm.pkg.github.com), then
+# creates the GitHub release with the tag's CHANGELOG section as its body. Both jobs use the
+# workflow's own GITHUB_TOKEN, each with only the permission it needs. The release is created
+# here, not by hand, because GitHub starts no workflow for a release a workflow token creates.
 
 name: Publish
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -15,9 +16,7 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 concurrency:
   group: gpr-publish
@@ -27,12 +26,15 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Check out release tag
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event.release.tag_name || inputs.tag }}
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -40,7 +42,7 @@ jobs:
 
       - name: Validate release tag
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           package_version=$(bun -e 'console.log(require("./package.json").version)')
           expected_tag="v${package_version}"
@@ -48,6 +50,8 @@ jobs:
             echo "::error::release tag ($RELEASE_TAG) != package.json version ($expected_tag)"
             exit 1
           fi
+          # The release body comes from this section; check it before anything is published.
+          bun run --silent release-notes "$RELEASE_TAG" > /dev/null
           tag_commit=$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")
           head_commit=$(git rev-parse HEAD)
           if [ "$tag_commit" != "$head_commit" ]; then
@@ -72,7 +76,45 @@ jobs:
       - name: Validate package contents
         run: npm pack --dry-run
 
+      # A rerun for a version already published skips this, so the release job can still run.
       - name: Publish to GitHub Packages
-        run: npm publish
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if npm view "@jonatsu/pi-verdict@${version}" version >/dev/null 2>&1; then
+            echo "@jonatsu/pi-verdict@${version} is already published; not republished"
+          else
+            npm publish
+          fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # A separate job, so the write token never meets installed dependencies. It runs only after a
+  # successful publish, and a rerun leaves an existing release as it is.
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          persist-credentials: false # gh reads GH_TOKEN; keep the write token off disk
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "release $RELEASE_TAG exists; not recreated"
+            exit 0
+          fi
+          bun run --silent release-notes "$RELEASE_TAG" > "$RUNNER_TEMP/notes.md"
+          gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/notes.md"

@@ -1,11 +1,12 @@
-// Release gate (local, pre-tag; deliberately not in CI): the version, the annotated tag, and the
-// tag's commit must agree. ci.yml pushes are untagged (fetch-depth 1) and would fail here;
+// Release gate (local, pre-tag; deliberately not in CI): the version, the annotated tag, the tag's
+// commit and the tagged CHANGELOG section must agree. ci.yml pushes are untagged (fetch-depth 1) and would fail here;
 // publish.yml already double-checks tag == version.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { changelogSection } from "./release-notes.ts";
 
 /**
  * `git <args>` as a trimmed string, or null when git fails (missing tag, not a repo). A null lets
@@ -38,6 +39,12 @@ function main(): void {
 	if (taggedPkg === null) fail(`cannot read package.json at ${tag}`);
 	const taggedVersion = (JSON.parse(taggedPkg) as { version: string }).version;
 	if (taggedVersion !== version) fail(`tag ${tag} carries version ${taggedVersion}, but package.json says ${version}`);
+
+	// publish.yml takes the GitHub release body from this section, so a missing one stops the release here.
+	const taggedChangelog = gitOrNull(["show", `${tag}:CHANGELOG.md`]);
+	if (taggedChangelog === null || changelogSection(taggedChangelog, version) === null) {
+		fail(`CHANGELOG.md at ${tag} has no non-empty section "## [${version}]"`);
+	}
 
 	const tagCommit = gitOrNull(["rev-parse", `${tag}^{commit}`]);
 	if (tagCommit === null) {
