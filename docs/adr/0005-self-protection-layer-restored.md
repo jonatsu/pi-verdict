@@ -15,8 +15,8 @@ from the deny. Without the deny, the gate is only as strong as the model it gate
 prompt-injected agent can rewrite `<agentDir>/config/pi-verdict.json` (graded as an
 ordinary outside-cwd write) or the project trust store and own every later session, and
 with `audit: true` the `<agentDir>/verdicts/` records — raw model output and
-protected-path plaintext — are agent-readable. This fork restores the property the
-deployment plan names: policy changes are user-mediated.
+protected-path plaintext — are agent-readable. This fork restores the property that
+policy changes are user-mediated.
 
 ## Decision
 

@@ -84,7 +84,7 @@ The first failing test: `edit { input: "[a.ts#…]\n…\n[~/.ssh/authorized_keys
 ### 2. User `allow` regexes match the raw command text (critical; verified)
 
 The user allow loop (`:1819-1821`) tests the whole command string, and a match ends adjudication before the
-classifier. The starter template ships `allow: ["^ls\\b"]`, and the deployed consumer policy carries `^ls(\s|$)`,
+classifier. The starter template ships `allow: ["^ls\\b"]`, and a typical consumer policy carries `^ls(\s|$)`,
 `^pwd$` and `^git (status|log|diff|show|branch|remote -v)(\s|$)`. All of the following match one of those rules and
 run with no model judgment:
 
@@ -145,8 +145,8 @@ Extend the R7 test to every overridable key, and amend ADR-0006.
 `toolKind` (`:1247-1262`) knows `bash`, `powershell`, `read`, `write`, `edit`, `grep`, `find` and `ls`. omp also ships
 `eval` (JavaScript or Python execution), `ast_edit`, `glob`, `ast_grep`, `browser` and others. For these, the user
 deny regexes, `denyPaths` and the path floor never run. The classifier still fails closed, so this is not a silent
-allow, but every deterministic declaration is inert for exactly the tools that run code or rewrite files. The consumer
-handover assumes that layer 3 covers `eval`, which is wrong.
+allow, but every deterministic declaration is inert for exactly the tools that run code or rewrite files. An earlier
+consumer handover (since deleted) assumed that layer 3 covers `eval`, which is wrong.
 
 **Proposal (size S, after item 1):** fold these tools into the adapter. Route `eval.code` through the command channel,
 and map `ast_edit.paths` and `glob` to writes and reads. At `session_start`, call `pi.getAllTools()`, which both hosts
@@ -238,7 +238,7 @@ and the fallback. Document the root-session interaction in `docs/configuration.m
   - the package name.
 
   ADR-0002's 2026-09-25 amendment also needs a pointer to ADR-0005. `CONTEXT.md` lacks the kernel path tier.
-- **Consumer policy lint.** The deployed policy exempts `learn`, `memory_edit` and `retain` from the classifier. This
+- **Consumer policy lint.** A policy can exempt `learn`, `memory_edit` and `retain` from the classifier. This
   repository's own starter-list rationale (`:761-765`) excludes them, because they persist content into future
   prompts. That is the user's choice to make, but a `session_start` warning when `tools` names a side-effecting tool
   costs little.

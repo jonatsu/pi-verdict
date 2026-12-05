@@ -79,8 +79,8 @@ The documented example policy is affected: `docs/configuration.md:9`, `README.md
 at `:685` all ship `allow: ["^git (status|log|diff)\\b"]`.
 
 The path tiers (S0/S1, `classifyPath`) run only for file tools. For bash they never see an operand, so a secret read
-through bash is a classifier call at best, and under an allow rule it is a silent rule allow. The handover's first
-layering consequence describes this gap; this plan closes it for the allow path.
+through bash is a classifier call at best, and under an allow rule it is a silent rule allow. The first layering
+consequence in `docs/layers.md` describes this gap; this plan closes it for the allow path.
 
 Measured at HEAD. The config was `allow: ["^git (status|log|diff)\\b", "^cat\\b"]`, the run was headless, and there
 was no model:

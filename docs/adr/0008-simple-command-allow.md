@@ -192,7 +192,7 @@ One residual remains. A short option with an attached relative value and no `/`
 
 omp runs every bash call of a session in one persistent shell (omp 18.13.0: a module-level `shellSessions` map
 in `exec/bash-executor.ts`, keyed by the session id that `tools/bash.ts` passes). An earlier call, approved by
-the classifier, can therefore change what a later allowed command does. Under the deployed allow
+the classifier, can therefore change what a later allowed command does. Under an allow such as
 `^git (status|log|diff|show|branch|remote -v)(\s|$)`, `export GIT_EXTERNAL_DIFF=/tmp/x.sh` makes a later
 `git diff` run that script as a silent rule allow, and `PATH`, `LD_PRELOAD`, a shell function or an alias can
 redirect any allowed command the same way. The `HOME` guard above covered one variable; it is now one case of a

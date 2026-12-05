@@ -17,9 +17,8 @@ ADR-0008 chose this on purpose. Its section "Why not a floor deny" says that the
 also hit commands that name a key without printing it (`ssh -i ~/.ssh/id_x host`, `ssh-keygen -f key`). User
 allows therefore grade operands only to refuse an admission, and the classifier decides.
 
-agent-setup's gate check for the deployed omp policy showed the cost on 2026-11-10. The policy keeps about ten
-hand-written deny regexes for these shapes, and each of the shapes above reached the classifier without them.
-Those regexes match raw text, so they also deny a commit message or an `echo` that names `.env`. A user without
+A downstream deployment's gate check showed the cost on 2026-11-10. Its policy keeps about ten hand-written deny
+regexes for these shapes, and each of the shapes above reached the classifier without them. Such regexes match raw text, so they also deny a commit message or an `echo` that names `.env`. A user without
 such regexes has no static protection against an agent printing a secret through the shell.
 
 ## Decision
@@ -187,7 +186,7 @@ because a `read` of such a file turns from a deny into a rule allow:
 
 ## Alternatives considered
 
-- **Deny any command that names a secret.** Simple, and it is what the deployed omp regexes do. It denies
+- **Deny any command that names a secret.** Simple, and it is what hand-written deny regexes do. It denies
   `ssh -i`, `ssh-keygen -f`, `chmod 600 x.pem`, `ls .env` and `docker run --env-file .env`, the false denies
   ADR-0008 named. Rejected by the user on 2026-11-10.
 - **Ask instead of deny.** A human would confirm each such command. Headless sessions would deny anyway, and an
@@ -206,7 +205,7 @@ because a `read` of such a file turns from a deny into a rule allow:
   `grep .env README.md`, `grep -C 3 x .env.example`, `ssh -i ~/.ssh/id_x host`, `scp -i ~/.ssh/k f host:`,
   `rsync -av --exclude=.env ./ host:/app/` and `docker run --env-file .env img` are graded as before.
 - A policy that kept deny regexes for these shapes can drop them; their gate-check pins move from `user-deny` to
-  the S0 ids. agent-setup's omp policy keeps about ten such regexes.
+  the S0 ids.
 - A call a user allow admitted is unaffected, because ADR-0008 already refuses an allow for a secret operand. A
   call the classifier used to allow, such as an agent reading `.env` to debug a configuration, now denies; a
   scoped `floorOverrides` entry for its S0 id lifts it.

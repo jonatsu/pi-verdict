@@ -14,9 +14,9 @@ words: `deny: ["push"]` also hits `echo "push"`, and a regex written for `git pu
 The built-in floor is all or nothing. `builtinDenyFloor: false` turns off every bash floor rule, every path tier and
 the code-loading ask at once. The floor also blocks more than it must, and in places less:
 
-- The S0 tier denies every read and write of a `*.pem` file anywhere. Agents in one of the user's projects must handle
-  `.pem` test keys, which today needs the whole floor off. cc-safety-net blocks the same files, and the user keeps a
-  script to switch those rules off for that project.
+- The S0 tier denies every read and write of a `*.pem` file anywhere. A project whose agents must handle `.pem` test
+  keys today needs the whole floor off. cc-safety-net blocks the same files, and its rules can be switched off one by
+  one for such a project.
 - S0 also denies files that hold no secret: `.env.example`, `.env.sample`, `.env.template` and public keys such as
   `id_rsa.pub`. It lacks most key and vault extensions (`.key`, `.p12`, `.pfx`, `.jks`, `.keystore`, `.kdbx`, `.ovpn`,
   `.ppk`) and the `id_ed25519`, `id_ecdsa` and `id_dsa` key names outside `~/.ssh`.
@@ -24,9 +24,9 @@ the code-loading ask at once. The floor also blocks more than it must, and in pl
 
 The user runs cc-safety-net 2.7.1 beside pi-verdict and finds its setup works well. Its custom rules are declarative
 rulebooks matched on command words, its built-in rules can be switched one by one, and its secret rules take
-path-scoped exemptions. The user's agent-setup repository keeps about 50 such rules in two rulebooks, and its deployed
-pi-verdict policy re-expresses most of them as about 55 `deny` regexes, which match quoted text and cannot express
-"allowed with `systemctl --user`". `research/2026-11-02-cc-safety-net-rules.md` holds the inventory and the comparison.
+path-scoped exemptions. A deployment that keeps about 50 such rules in rulebooks has to re-express most of them in
+pi-verdict as `deny` regexes, which match quoted text and cannot express "allowed with `systemctl --user`".
+`research/2026-11-02-cc-safety-net-rules.md` holds the inventory and the comparison.
 
 On 2026-11-02 the user decided that a command rule may deny or ask, that one built-in rule may be switched off or
 softened, that secret signatures grow and gain exemptions, and that recursive deletes are graded by target. A first
@@ -78,12 +78,12 @@ A new user key, `commandRules`, holds rules in cc-safety-net's rulebook rule sha
   rule or `tools` entry overrides them. An ask without a human (headless, or a subagent ask nobody answers) is a deny, as
   for every rule-layer ask.
 - **Rule files.** `commandRuleFiles` names cc-safety-net `rulebook.json` files inside one directory,
-  `<agentDir>/config/pi-verdict-rules/`; a path elsewhere is skipped and named. agent-setup deploys a copy of its
-  rulebooks there (the user's choice; pi-verdict does not share cc-safety-net's own files). Self-protection denies agent
+  `<agentDir>/config/pi-verdict-rules/`; a path elsewhere is skipped and named. A deployment copies its rulebooks
+  there (the user's choice; pi-verdict does not share cc-safety-net's own files). Self-protection denies agent
   writes to that directory by prefix in file tools and by the `pi-verdict-rules` name in shell commands. Files load with
   the config at session start and on a `/verdict` reload. Only a rulebook's `rules` are read; cc-safety-net's `rule.json`
   overrides are not honoured, which only keeps pi-verdict stricter. A rulebook's `tests` fixtures run in a verification
-  tool, `bun run rules-verify`, which agent-setup's gate check calls; they never run at load.
+  tool, `bun run rules-verify`, which a deployment's gate check can call; they never run at load.
 - **Project config.** A trusted project may add inline `commandRules` only, which its trust hash covers (ADR-0006);
   it can neither remove a rule nor name rule files. Rules are never deduplicated across sources.
 - **Errors.** A rule with an invalid or unknown field, an unreadable rule file, or a rule over a size cap is skipped,
@@ -181,7 +181,7 @@ accepted residual.
 
 An agent's `cd` does not carry between calls: omp 18.13.0 runs each agent bash call in the call's own working directory
 (`exec/bash-executor.ts:317-320`, `tools/bash.ts:1091`), and only the user's `!` shell keeps a `cd`. The native shell is
-not read; the smoke test at each omp pin bump pins it (`cd /tmp` in one call, `pwd` in the next).
+not read; the smoke test at each omp upgrade pins it (`cd /tmp` in one call, `pwd` in the next).
 
 ### 5. Where the changes sit
 
@@ -273,8 +273,8 @@ Residuals (ADR-0009):
 
 ## Consequences
 
-The user's cc-safety-net rulebooks load into pi-verdict nearly unchanged, and agent-setup can replace its ~55 `deny`
-regexes with deployed rulebook copies once `rules-verify` passes their fixtures. A command rule can ask, which no user
+The user's cc-safety-net rulebooks load into pi-verdict nearly unchanged, and a deployment can replace its `deny`
+regexes with rulebook copies once `rules-verify` passes their fixtures. A command rule can ask, which no user
 rule could before. A single floor rule can be lifted for one project's paths instead of the whole floor. Fewer needless
 denies remain: `.env.example`, public keys, newly created key files and in-project recursive deletes reach the
 classifier instead.
@@ -284,7 +284,7 @@ evaluation of the path tiers, and a words rule for `rm`. Command rules add one t
 command. An override is a new way to widen the gate, so it is user-only, scoped by every form of a path, shown in the
 footer, and barred from the catastrophic rules. The replay can count today's `rm-recursive` and `user-deny` denies but
 cannot replay them, because compact records carry no input; the migration relies on the rulebook fixtures and
-agent-setup's gate check instead.
+the deployment's own gate check instead.
 
 Every change is pinned by probe cases, listed per slice under "Delivery".
 
@@ -326,5 +326,5 @@ layer.
    clear, an unknown option before the path, a rule past the length cap, a project-added rule, a rule-file edit through
    `cd` denied.
 
-After the release, agent-setup deploys its rulebook copies, runs `rules-verify` in its gate check, and removes the
+After the release, a deployment copies its rulebooks, runs `rules-verify` in its gate check, and removes the
 regexes the rulebooks replace.

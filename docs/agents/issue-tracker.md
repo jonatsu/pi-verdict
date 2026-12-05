@@ -11,7 +11,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
 
-Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
+This checkout has several remotes (`origin`, plus `frapetti` and `upstream` for the fork's parents), so `gh` can pick the wrong repository. In a fresh clone, run `gh repo set-default jonatsu/pi-verdict` first; issues live on `jonatsu/pi-verdict`.
 
 ## Pull requests as a triage surface
 

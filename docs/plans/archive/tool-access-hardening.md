@@ -8,7 +8,7 @@ It shipped in `v0.18.0` (2026-10-07), whose `CHANGELOG.md` section also records 
 and the host path resolution that followed the round. What follows is revision 3, the plan as approved on
 2026-10-05.
 Revision 2 (2026-10-05) folds the Claude review of the draft
-(`.scratch/reviews/2026-10-05-tool-access-hardening-plan-review.md`: findings F1–F19; its executed
+(findings F1–F19, with its executed
 evidence and nine decision points, all recommended defaults adopted). Revision 3 folds the scoped
 re-review of revision 2 (findings R2-1–R2-14, all applied) and the 2026-10-05 Claude re-review of
 revision 3 (the opaque narrowing + four minors, all applied).
@@ -279,12 +279,10 @@ later ask-producing phase improvises the contract):
    throwaway temp dir**, declared in the test config's `denyPaths` — never a real home path, which
    `yolo` would actually write if the gate were broken) stays as end-to-end confirmation of the
    gate-side verdict; record it in the execution record.
-   (Citation namespaces: "Claude-review F*" are the findings of the 2026-10-05 Claude review
-   (`.scratch/reviews/2026-10-05-tool-access-hardening-plan-review.md`); "Claude-review R2-*" are the
-   plan-critic re-review of revision 2
-   (`.scratch/reviews/2026-10-05-tool-access-hardening-plan-review-r2.md`); "PC-review F*" are the
-   draft's own plan-critic pass, which lives in this session only. None of these lists is cited from
-   tracked docs at execution time.)
+   (Citation namespaces: "Claude-review F*" are the findings of the 2026-10-05 Claude review;
+   "Claude-review R2-*" are the plan-critic re-review of revision 2; "PC-review F*" are the draft's
+   own plan-critic pass. The review files are not tracked, so this record states each finding by
+   content.)
 
 ## Phase 3 — tool families + session-start coverage report (item 4 + the policy-lint bullet; size S/M; commit 4)
 
@@ -315,7 +313,7 @@ later ask-producing phase improvises the contract):
    then surfaces as a warning instead of a silent gap.
 3. **Side-effecting `tools` warning:** when the user's `tools` list names a known side-effecting tool
    (the starter-list rationale already excludes persistent-memory tools: `learn`, `memory_edit`,
-   `retain` — keep the set explicit in code), warn once at session_start. The consumer's choice stays
+   `retain` — keep the set explicit in code), warn once at session_start. The choice stays
    the user's; the gate just stops being silent about it.
 4. Tests: `eval` payloads under a user deny (denied via the code text) and — under the starter
    template — still classified (the `^ls\b` allow must NOT admit a Python cell; F4); a py code cell
@@ -623,8 +621,7 @@ R2-14 (`content` in the report's field list).
 Status: **all nine planned commits landed, plus one fix-forward commit** inserted for the round-wide
 backfill review. Every seam ran the user-mandated gate sequence — independent reviewer (plus a
 security reviewer for the backfill) before the commit → findings applied → clean-code reviewer →
-scoped re-verification by both lanes → commit. The tag-keyed dispositions live in
-`.scratch/reviews/` (gitignored, session-scoped); this record names findings by content.
+scoped re-verification by both lanes → commit. The tag-keyed dispositions were not kept; this record names findings by content.
 
 ### Commits (plan numbering in parentheses)
 
@@ -651,9 +648,9 @@ user-mandated review protocol, which required a commit for the fixes the round's
   never populates the branch from `toolCall()`. Disclosed in commit 6.
 - **Commits 3–6's failing-before proofs used `git stash`** on the shared tree, against F19's
   temp-copy mandate. Commit messages are immutable; every proof from commit 8 onward used the
-  temp-copy method (`.scratch/proof/` = `git show HEAD:extensions/pi-verdict.ts` + the current test
+  temp-copy method (a scratch copy of `git show HEAD:extensions/pi-verdict.ts` plus the current test
   file), and each proof was re-run that way.
-- **Live-install observation**: the round's review saw the user's live install hit omp's 30 s
+- **Live-install observation**: the round's review saw a live install hit omp's 30 s
   `toolCallTimeoutMs` bound twice (`Extension … timed out`). That was Phase 7's problem; the 27 s
   adjudication budget addresses it, and it is worth re-observing after the next copy-over.
 - **Comment hygiene (maintainer review, mid-round)**: every review-round tag was stripped from source

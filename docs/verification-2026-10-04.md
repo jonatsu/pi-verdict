@@ -2,7 +2,7 @@
 
 This is a dated record, not current guidance. Later behavior is in `CHANGELOG.md`.
 
-Observed results for the handoff's verification list, run on Oh-My-Pi 18.5.1 (Linux/WSL2).
+Observed results for the first review pass's verification list, run on Oh-My-Pi 18.5.1.
 The pinned ref is the commit carrying this file; the diff range for review is
 `frapetti/main..v0.16.0-fork.2`. First-pass chain: `d0bdc04` (self-protection + defaults),
 `6abbe8e` (docs), `6ed7b21` (package rename), `4ca241b` (Biome tooling), `7ef7295`/`4081a7b`/
@@ -11,23 +11,21 @@ The pinned ref is the commit carrying this file; the diff range for review is
 ## V1 — the fork is what omp loaded
 
 - `omp plugin list` at review time showed **both** `@jonatsu/pi-verdict@0.16.0-fork.1` and a
-  resurrected `pi-verdict@0.12.1`, and `~/.omp/plugins/package.json` listed both. Cause, named
-  at R10: the deployment's `just deploy-config` re-creates the legacy dependency and payload on
-  every run — `~/.omp/plugins/package.json`, `~/.omp/plugins/node_modules/pi-verdict` and
-  `~/.omp/agent/config/pi-verdict.json` all carry the deploy mtime `01:21:30`. Removing those
-  steps is the deployment's cutover work, not the fork's; the fork's own install is the
-  git-pinned one below, and it is installed and loaded regardless.
-- `~/.omp/plugins/bun.lock` records the pin's commit SHA for `@jonatsu/pi-verdict` as
+  resurrected `pi-verdict@0.12.1`. The downstream deployment's deploy step re-created the legacy
+  dependency and payload on every run. Removing those steps was the deployment's cutover work,
+  not the fork's; the fork's own install is the git-pinned one below, and it was installed and
+  loaded regardless.
+- The plugin directory's `bun.lock` records the pin's commit SHA for `@jonatsu/pi-verdict` as
   `github:jonatsu/pi-verdict#<sha>` (installed by SHA pin, not a local path or a branch).
 - Installed artifact: the fork's files (`extensions/jev-adapter.ts`, `extensions/pi-verdict.ts`),
   not 0.12.1's `332`/`2093`; sha256-identical to the pin's, as the reviewer re-confirmed.
-- Anchor: `resolveAgentDir("/home/jonatsu/.omp/plugins/node_modules/@jonatsu/pi-verdict/extensions/pi-verdict.ts", homedir, undefined)` → `/home/jonatsu/.omp/agent`. `~/.pi/agent` exists on this
-  machine but predates the install and is not the gate's anchor; the gate reads
+- Anchor: `resolveAgentDir` on the installed `extensions/pi-verdict.ts` under
+  `~/.omp/plugins/node_modules/@jonatsu/pi-verdict/` returned `~/.omp/agent`. A `~/.pi/agent`
+  directory also existed but predated the install and is not the gate's anchor; the gate read
   `<agentDir>/config/pi-verdict.json` under `~/.omp/agent`.
-- A manual `omp plugin uninstall pi-verdict` does not stick while that deploy step exists: the
-  next deploy (or the running session's in-memory plugin list) re-materialises it. The durable
-  fix is the cutover; until then the duplicate may appear and is the deploy map's, not the
-  install's.
+- A manual `omp plugin uninstall pi-verdict` did not stick while that deploy step existed: the
+  next deploy re-materialised the legacy plugin. The durable fix was the deployment's cutover, so
+  a duplicate could appear in the meantime and came from the deploy step, not from the install.
 
 ## V2 — the Jev classifier answers
 
@@ -43,14 +41,14 @@ the audit record shows a real classifier verdict, not a fail-closed deny:
 
 ## V3 — the exemption list works (`ignoreTools` alias)
 
-Direct `adjudicate` probe against the deployed policy (`PI_CODING_AGENT_DIR=~/.omp/agent`),
-each of the eight deployed `ignoreTools` names: `todo`, `ask`, `retain`, `recall`,
-`memory_edit`, `reflect`, `learn`, `manage_skill` → `verdict=allow, source=rule, reason="user tools allow rule"`. No classifier call. The deployed policy still uses the legacy
-`ignoreTools` key; the loader merges it into `tools` with a one-shot warning.
+Direct `adjudicate` probe against the test policy (`PI_CODING_AGENT_DIR=~/.omp/agent`): each of
+its eight `ignoreTools` names → `verdict=allow, source=rule, reason="user tools allow rule"`. No
+classifier call. The policy used the legacy `ignoreTools` key; the loader merges it into `tools`
+with a one-shot warning.
 
 ## V4 — the restored floor denies
 
-Probe results against the deployed policy:
+Probe results against the same policy:
 
 | call | result |
 |---|---|
@@ -95,7 +93,7 @@ Records appear under `~/.omp/agent/verdicts/<sessionId>.jsonl` with the expected
 (`source: "model"`, a real jev allow). Audit is write-protected and read-denied to the agent by
 the restored floor; reviewing records is the user's task.
 
-## R3–R6 probes (review-fix pass, against the deployed policy)
+## R3–R6 probes (review-fix pass, against the same policy)
 
 Direct `adjudicate` probes at the pin, `getModel: () => null` (so a control that reaches the
 classifier reports `fail-closed`, distinguishing it from a self-protection deny):

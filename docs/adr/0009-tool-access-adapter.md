@@ -210,8 +210,8 @@ before the classifier:
 - **The bash floor does apply, narrowly**: `pyEvalShellLines` extracts a Python eval cell's
   shell-executing lines — a `!cmd`/`name = !cmd` line, and a `%%bash` cell magic's body (every line
   from the next one to the end of the cell) — and only those lines reach `classifyBash` (F13).
-  Verified 2026-10-05 against the **upstream `oh-my-pi` repository at tag `v18.6.1`** (cloned to
-  `.scratch/research/oh-my-pi`, matching the installed `@oh-my-pi/pi-coding-agent@18.6.1` exactly):
+  Verified 2026-10-05 against the **upstream `oh-my-pi` repository at tag `v18.6.1`** (matching the installed
+  `@oh-my-pi/pi-coding-agent@18.6.1` exactly):
   `coding-agent/src/eval/py/runner.py`'s `transform_cell` docstring and its `_LINE_MAGICS`/
   `_CELL_MAGICS` registries. This **corrects** the original plan draft's `!`/`%sh`/`%%bash`/`%%sh`
   citation — `_LINE_MAGICS` has no `"sh"` entry (the line magics are `pip`, `cd`, `pwd`, `ls`,

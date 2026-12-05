@@ -7,8 +7,8 @@ date: 2026-10-04
 
 ## Background
 
-The fork at `v0.16.0` defaults to a posture that is fail-open relative to what our
-deployment needs, and its project-override path can widen the gate beyond what the trust
+The fork at `v0.16.0` defaults to a posture that is fail-open relative to what a
+security-minded deployment needs, and its project-override path can widen the gate beyond what the trust
 prompt states:
 
 - `gateOmpDir` defaults **on**, inserting a terminal ask between the user-deny layer and

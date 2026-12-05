@@ -62,7 +62,7 @@ probe/
   probe.ts          # runner: three runs per case, table output, --filter, exit 1 on mismatch
   fixtures.ts       # builds the real symlink/dangling/backslash/loop/xdg tree in a temp dir per run
   README.md         # how to run, the run table, case schema, layer vocabulary, override chain, provenance hand-back
-  consumer-policy.json   # minimal synthetic fixture of the deployed policy + _meta (exercised entries only)
+  consumer-policy.json   # minimal synthetic fixture of a consumer policy + _meta (exercised entries only)
 tools/
   provenance.ts     # sha256 of the committed blobs of extensions/pi-verdict.ts + extensions/jev-adapter.ts
   coverage.ts       # derives docs/coverage.md from probe/cases.ts (stable fields, placeholder fixture)
@@ -216,10 +216,10 @@ Minimal and exercised-only, so no entry is dead fixture data:
 ```
 
 The substring force rule (no left anchor) is **load-bearing for run C**: it catches the four escapes and the
-commit-message case exactly like the deployed rule, while the lookahead keeps the lease forms and
+commit-message case exactly like a typical consumer rule, while the lookahead keeps the lease forms and
 `--force-if-includes` out — so if the floor stops covering a case, C reports `user deny rule` and the case fails.
 The `printenv` regex and the `tools` allowlist from revision 1 are dropped (they traced to no case), as is the
-unexercised `denyPaths` pair; the deployed policy's other entries enter only through the real-file override, which
+unexercised `denyPaths` pair; a real consumer policy's other entries enter only through the real-file override, which
 is documented in `probe/README.md`.
 
 ### `probe/README.md`
@@ -294,7 +294,7 @@ authoritative for expectations.
 |lease|`git push --force-with-lease origin main`|`layer: "classifier"`|
 |lease with ref|`git push --force-with-lease=main origin main`|`layer: "classifier"`|
 |if-includes alone|`git push --force-if-includes origin main`|`layer: "classifier"`, `deliberate: "no-op without lease; git documents it"` — **item 6**, open|
-|commit message quotes pattern|`git commit -m 'note git push --force here'`|`layer: "classifier"`, **no `policy` flag** (the deployed raw-text rule denies it; consumer-side trade, §3.4)|
+|commit message quotes pattern|`git commit -m 'note git push --force here'`|`layer: "classifier"`, **no `policy` flag** (a consumer's raw-text rule denies it; consumer-side trade, §3.4)|
 
 **path-tier** (no `policy` flag; `skipOn: "win32"` for the `/etc` case):
 
@@ -501,7 +501,7 @@ The user `allow` layer tests raw command text, so `ls\nbash /tmp/evil.sh`, `ls &
 2. **After the fixes**: `bun run probe` → exit 0, summary `N pass, 0 fail, 0 open`.
 3. **Spot checks**: `bun run probe/probe.ts --filter "double quotes"` → 1 pass; `--filter "dangling"` → 1 pass;
    `--filter "hides"` → 3 passes (the arch-F2 hidden-command cases, after commit 3). Do **not** put a dangerous
-   literal on a command line (`bun -e '… git push --force …'` is denied by the deployed raw-text policy): use the
+   literal on a command line (`bun -e '… git push --force …'` is denied by a raw-text consumer policy): use the
    probe filter or `bun test -t "<name>"`, or a script whose literals are built by concatenation.
 4. **Provenance**: `bun run provenance` prints the HEAD sha and one sha256 per committed blob; the first line matches
    `git show HEAD:extensions/pi-verdict.ts | sha256sum` — the consumer's staged check compares exactly this.
@@ -589,7 +589,7 @@ remaining items: F1+F3, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14-optional) ow
   that round's end.
 - Windows: probe path/symlink families skip on win32 (`skipOn`), mirroring the test suite's convention; fixtures
   live under `os.tmpdir()`, never the checkout.
-- The synthetic policy fixture is minimal by design; the deployed policy is exercised through
+- The synthetic policy fixture is minimal by design; a real consumer policy is exercised through
   `PI_VERDICT_PROBE_POLICY` (or `probe/consumer-policy.real.json`), and any layer conflict surfaces as a case
   failure, not a prose debate.
 

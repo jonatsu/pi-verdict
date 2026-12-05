@@ -126,7 +126,7 @@ and confirm that it runs and that output and exit codes pass through unchanged.
 
 1. Does omp's bash tool run a replaced `input` exactly as given, and how should the gate coexist with another plugin
    that also rewrites `input`?
-2. Do bubblewrap user namespaces work under WSL2 on the user's machine, or is Landlock the only option there?
+2. Do bubblewrap user namespaces work under WSL2, or is Landlock the only option there?
 3. What must stay writable inside the sandbox so that common toolchains work: package caches, `~/.cache`, git
    credential helpers, and the agent directory?
 4. Should a sandbox failure, such as a missing `bwrap`, block the call (fail closed) or run it unconfined with a
