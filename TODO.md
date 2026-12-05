@@ -28,7 +28,7 @@ The live state of open work, updated at every commit, merge, review and pause; t
   4. Write `docs/adr/0015-…` (status `proposed`) with the numbers, the admission criterion, the adopted and rejected entries, and why the "no built-in allowlist" position (#12, `research/rule-layer-security-audit.md` V3) no longer holds behind ADR-0008's guard; credit jev-engineering's `fast_path` in the ADR and in `README.md` "Credits".
   5. Have it reviewed by an independent architecture reviewer, then present it to the user as trade-offs in outcome terms (calls saved against what an agent could run unseen); build only after the user accepts it.
 - **Small work that can go before it, one branch each:**
-  - Split `secret-reads.ts` (924 lines, past the module limit; the runner table `WRAPPERS` already moved to `shell-words.ts`, which now sits at 805 lines): move the `READERS` table into its own module, and add it to `package.json` `files`, the AGENTS module map and the `docs/architecture.md` module diagram.
+  - Split `secret-reads.ts` (924 lines, past the module limit; the runner table `WRAPPERS` already moved to `shell-words.ts`): move the `READERS` table into its own module, and add it to `package.json` `files`, the AGENTS module map and the `docs/architecture.md` module diagram.
   - Replace the allow side's `globRegExp` (`allow-operands.ts`), which turns each `*` into a backtracking `[^/]*`, with the linear matcher `secret-reads.ts` uses; a crafted glob under a user allow can stall the gate on a large directory today.
 
 ## Next, in order
