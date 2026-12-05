@@ -150,22 +150,22 @@ Keep docs in sync with functional changes:
 ## Installed Copies (ADR-0005)
 
 - Never write `<agentDir>/config/pi-verdict.json` or an installed copy: they are the user's live gate, and the gate itself denies those writes.
-- On omp, the live gate is the git-spec install in `~/.omp/plugins`, pinned by commit in the user's agent-setup repository (`~/src/agent-setup`, `agents/omp/pi-verdict-pin.json`), which also deploys the policy file. A release reaches the user only through a pin bump there; coordinate it with that repository's session.
+- On omp, the live gate is the git-spec install in `~/.omp/plugins`, pinned by commit in a separate deployment repository that also deploys the policy file. A release reaches the user only through a pin bump there; coordinate it with that repository's session (a peer session named agent-setup).
 - On pi, the user tests a build by copying the `extensions/pi-verdict/` directory and `extensions/jev-adapter.ts` into `~/.pi/agent/extensions/` and restarting pi. Delete a stale `~/.pi/agent/extensions/pi-verdict.ts` first, or two gates load.
 
 ## Smoke-testing a build without touching the installed copy
 
 Spawn a sub-instance that loads only the repo copy, against a throwaway agent dir (never the live `~/.omp/agent`):
 
-- Create a temp agent dir containing `config/pi-verdict.json` (test config) plus copies of `agent.db`, `config.yml`, `models.db` and `models.yml` from `~/.omp/agent`; `models.yml` fetches the OpenRouter key from OpenBao (`bao kv get`), so the key reaches only the omp process.
+- Create a temp agent dir containing `config/pi-verdict.json` (test config) plus copies of `agent.db`, `config.yml`, `models.db` and `models.yml` from `~/.omp/agent`, so the sub-instance has a working model. Copy the files; never print a key they hold or resolve.
 - Run from a throwaway project dir: `PI_CODING_AGENT_DIR=<tmp> omp -p --no-session --no-title --no-extensions -e <repo>/extensions/pi-verdict/index.ts --tools read,bash --no-lsp "<prompt>"`. `-p` has no UI, so asks degrade to deny — this exercises the headless path only; interactive dialogs and `/verdict` are covered by the stub tests.
 - Delete the temp dir afterwards.
 
 ## Release
 
-- Before the bump, diff the exported API against the last tag (`git diff vPREV -- extensions/pi-verdict/index.ts` plus the signatures of `SessionState`, `AdjudicateEnv`, `adjudicate` and `RuleContext`, and the output of any exported function whose behavior changed), and list every change in `CHANGELOG.md`: agent-setup's gate check calls these directly.
+- Before the bump, diff the exported API against the last tag (`git diff vPREV -- extensions/pi-verdict/index.ts` plus the signatures of `SessionState`, `AdjudicateEnv`, `adjudicate` and `RuleContext`, and the output of any exported function whose behavior changed), and list every change in `CHANGELOG.md`: the deployment's gate check calls these directly.
 - Sequence: `chore(release): bump version` commit (bump `package.json` version; move `## [Unreleased]` to `## [X.Y.Z] - <date>`) + annotated tag `vX.Y.Z` + `bun run release-check` (also fails when the tagged CHANGELOG has no `## [X.Y.Z]` section) + `git push origin main vX.Y.Z`, which the user authorizes. The tag push does the rest; nobody runs `gh release`.
-- After the Publish run passes, send the agent-setup session a pin note: the tag commit and tag object, the security fixes, the behavior changes for the deployed policy (`agents/omp/pi-verdict.json` there), the exported-API changes, and cases worth adding to its `check-omp-gate` suite. The CHANGELOG section is the source; the note adds only the policy-specific reading.
+- After the Publish run passes, send the deployment's session a pin note: the tag commit and tag object, the security fixes, the behavior changes for its deployed policy, the exported-API changes, and cases worth adding to its gate-check suite. The CHANGELOG section is the source; the note adds only the policy-specific reading.
 - This checkout has three remotes (`origin` = `jonatsu/pi-verdict`, `frapetti` = `frapetti-dev/pi-verdict`, `upstream` = the original `jesset/pi-verdict`). `gh` defaults to `jonatsu/pi-verdict` through `gh repo set-default`, which is local git config; in a fresh clone, run `gh repo set-default jonatsu/pi-verdict` first, because otherwise `gh` may query the original repository.
 - Publishing is automated: a pushed `v*` tag → `.github/workflows/publish.yml`: the `publish` job (tag/version double-check + typecheck + tests + publish to GitHub Package Registry), then the `release` job, which creates the GitHub release from `bun run release-notes` (the version's CHANGELOG section). The workflow runs as it stands at the tagged commit; `workflow_dispatch` with a tag reruns it, and a rerun skips the publish when the version is already out, so a failed release job can be recovered.
 
