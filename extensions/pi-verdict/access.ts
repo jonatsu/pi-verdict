@@ -1,9 +1,9 @@
 import * as path from "node:path";
 import { commandText, isCommandTool } from "./command-call.ts";
-import { expandHome, toRuleForm } from "./floor.ts";
+import { toRuleForm } from "./floor.ts";
 import { hostPathForms, isHostInternalUrl } from "./host-paths.ts";
 import { parseHashlineTargets, unwrapHashlineHeaderPath } from "./patch-targets.ts";
-import { kernelPath } from "./paths.ts";
+import { expandTilde, kernelPath } from "./paths.ts";
 import { isRecord } from "./untyped.ts";
 
 // ============================================================================
@@ -233,7 +233,7 @@ export function multiTargetDetailSuffix(access: ToolAccess): string {
 function expandTargetForms(targets: string[], cwd: string): string[] {
 	const forms = new Set<string>();
 	for (const t of targets) {
-		forms.add(toRuleForm(path.resolve(cwd, expandHome(t))));
+		forms.add(toRuleForm(path.resolve(cwd, expandTilde(t))));
 		const kernel = kernelPath(t, cwd);
 		if (kernel !== null) forms.add(toRuleForm(kernel));
 	}

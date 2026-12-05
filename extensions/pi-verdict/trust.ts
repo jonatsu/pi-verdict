@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { agentDirPath, samePath } from "./agent-dir.ts";
 import { baseForms } from "./paths.ts";
-import { errorMessage, isRecord } from "./untyped.ts";
+import { errorMessage, isRecord, readJsonObject } from "./untyped.ts";
 
 // ---- project trust (gate-owned; the host's own trust notion is not usable: omp always reports trusted) ----
 
@@ -47,22 +47,13 @@ function hashFile(p: string): string | null {
 export function readTrustStore(agentDir: string = agentDirPath()): TrustStore {
 	const p = trustStorePath(agentDir);
 	if (!fs.existsSync(p)) return { trusted: [], untrusted: [], hashes: {}, error: null };
-	let raw: unknown;
-	try {
-		raw = JSON.parse(fs.readFileSync(p, "utf8"));
-	} catch (err) {
-		return {
-			trusted: [],
-			untrusted: [],
-			hashes: {},
-			error: `trust file unreadable: ${errorMessage(err)} (${p})`,
-		};
-	}
-	if (!isRecord(raw)) {
-		return { trusted: [], untrusted: [], hashes: {}, error: `trust file unreadable: top level must be a JSON object (${p})` };
+	const read = readJsonObject(p);
+	if (read.kind !== "object") {
+		const why = read.kind === "unreadable" ? read.detail : "top level must be a JSON object";
+		return { trusted: [], untrusted: [], hashes: {}, error: `trust file unreadable: ${why} (${p})` };
 	}
 	let error: string | null = null;
-	const obj = raw;
+	const obj = read.value;
 	const list = (key: "trusted" | "untrusted"): string[] => {
 		const v = obj[key];
 		if (v === undefined) return [];

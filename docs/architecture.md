@@ -226,7 +226,7 @@ flowchart BT
     shell[shell: danger rules, allow shape]
     paths[paths: canonical forms, containment]
     agentdir[agent-dir: install anchor]
-    untyped[untyped: error message, plain-object check]
+    untyped[untyped: error message, plain-object check, JSON-object reading]
     globmatch[glob-match: one-segment glob matcher, linear time]
     overrides[floor-overrides: per-rule floor overrides and their scope]
     commandrules[command-rules: rulebook loader and word matcher]

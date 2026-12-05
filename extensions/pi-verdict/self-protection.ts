@@ -3,8 +3,8 @@ import * as path from "node:path";
 import { collectStrings, type ToolAccess } from "./access.ts";
 import { escapeRegExp } from "./agent-dir.ts";
 import { commandText, isCommandTool } from "./command-call.ts";
-import { expandHome, toRuleForm } from "./floor.ts";
-import { baseForms, isWithin, kernelForms, rebuiltForms, relativeBeneath } from "./paths.ts";
+import { toRuleForm } from "./floor.ts";
+import { baseForms, CASE_INSENSITIVE_FS, expandTilde, foldCase, isWithin, kernelForms, rebuiltForms, relativeBeneath } from "./paths.ts";
 import type { RuleResult } from "./shell.ts";
 
 // ============================================================================
@@ -38,15 +38,18 @@ export interface ProtectedSet {
 	readonly bashPatterns: readonly RegExp[];
 	/** The agent directory the set was built for; `$PI_CODING_AGENT_DIR` in a command expands to it. */
 	readonly agentDir: string;
+	/** Whether the filesystem ignores case (macOS, Windows): every comparison against the set then folds case. */
+	readonly caseInsensitive: boolean;
 }
 
 /**
  * Returns the paths and command signatures self-protection guards. `ownFile` is the gate's install
  * location (`OWN_FILE_PATH`), or null when it cannot be resolved; the config, trust store and audit
  * directory stay protected either way. The installed copy is protected only under an install root, so a
- * dev checkout stays writable.
+ * dev checkout stays writable. `caseInsensitive` names the filesystem's case rule, and a test sets it to run
+ * the other platform's branch.
  */
-export function buildProtectedSet(agentDir: string, ownFile: string | null): ProtectedSet {
+export function buildProtectedSet(agentDir: string, ownFile: string | null, caseInsensitive: boolean = CASE_INSENSITIVE_FS): ProtectedSet {
 	const exact = new Set<string>();
 	const prefixes = new Set<string>();
 	// The gate's decision inputs: the policy and the project-trust store.
@@ -63,20 +66,22 @@ export function buildProtectedSet(agentDir: string, ownFile: string | null): Pro
 	const enablement = enablementFiles(plugins);
 	for (const f of enablement) exact.add(f);
 	// Matches a project `plugin-overrides.json` under `.omp` or `.pi`, which can disable the gate too.
-	const writePatterns = [/(?:^|[\\/])\.(?:omp|pi)[\\/]plugin-overrides\.json$/];
+	const flags = caseInsensitive ? "i" : "";
+	const withCase = (re: RegExp): RegExp => new RegExp(re.source, flags);
+	const writePatterns = [withCase(/(?:^|[\\/])\.(?:omp|pi)[\\/]plugin-overrides\.json$/)];
 
 	// Every spelling of a gate config path contains its file name; the install, enablement and audit
 	// paths need each spelling.
-	const bashPatterns: RegExp[] = [/pi-verdict\.json/, /pi-verdict-trust\.json/, /pi-verdict-rules/, /plugin-overrides\.json/];
-	if (installTargetPaths.size > 0) bashPatterns.push(pathAlternation([...installTargetPaths], agentDir));
-	if (enablement.length > 0) bashPatterns.push(pathAlternation(enablement, agentDir));
+	const bashPatterns: RegExp[] = [/pi-verdict\.json/, /pi-verdict-trust\.json/, /pi-verdict-rules/, /plugin-overrides\.json/].map(withCase);
+	if (installTargetPaths.size > 0) bashPatterns.push(pathAlternation([...installTargetPaths], agentDir, flags));
+	if (enablement.length > 0) bashPatterns.push(pathAlternation(enablement, agentDir, flags));
 
 	// The trust store is read-denied beside the audit directory, because reading it maps the route
 	// to tampering with it.
 	const verdictsForms = baseForms(path.join(agentDir, "verdicts"));
 	const trustForms = baseForms(path.join(agentDir, "config", "pi-verdict-trust.json"));
 	for (const f of verdictsForms) prefixes.add(f);
-	bashPatterns.push(pathAlternation(verdictsForms, agentDir));
+	bashPatterns.push(pathAlternation(verdictsForms, agentDir, flags));
 	const readDenied = [...verdictsForms, ...trustForms];
 
 	// A filesystem root is never a guard root, so a root listing stays readable (pinned by the test
@@ -86,7 +91,16 @@ export function buildProtectedSet(agentDir: string, ownFile: string | null): Pro
 		for (const f of baseForms(root)) if (f !== path.parse(f).root) guardRoots.add(f);
 	}
 
-	return { exact: [...exact], prefixes: [...prefixes], writePatterns, readDenied, guardRoots: [...guardRoots], bashPatterns, agentDir };
+	return {
+		exact: [...exact],
+		prefixes: [...prefixes],
+		writePatterns,
+		readDenied,
+		guardRoots: [...guardRoots],
+		bashPatterns,
+		agentDir,
+		caseInsensitive,
+	};
 }
 
 type InstallKind = "extensions" | "npm" | "git";
@@ -217,7 +231,7 @@ function enablementFiles(plugins: readonly string[]): string[] {
 
 /** Regex alternation matching any spelling of the given absolute paths in a shell command:
  *  the literal path, its ~/ form, its $HOME/ form, and its $PI_CODING_AGENT_DIR/ form. */
-function pathAlternation(forms: string[], agentDir: string): RegExp {
+function pathAlternation(forms: string[], agentDir: string, flags: string): RegExp {
 	const home = os.homedir();
 	const alts = new Set<string>(forms.map(escapeRegExp));
 	for (const f of forms) {
@@ -231,7 +245,7 @@ function pathAlternation(forms: string[], agentDir: string): RegExp {
 			if (agentRel !== null) alts.add("\\$PI_CODING_AGENT_DIR/" + escapeRegExp(agentRel));
 		}
 	}
-	return new RegExp(`(?:${[...alts].join("|")})`);
+	return new RegExp(`(?:${[...alts].join("|")})`, flags);
 }
 
 /** Returns true when a write to `rawPath` lands in the protected set in any form it resolves to. A
@@ -239,10 +253,9 @@ function pathAlternation(forms: string[], agentDir: string): RegExp {
  *  around the check. */
 export function isProtectedWritePath(rawPath: string, cwd: string, prot: ProtectedSet): boolean {
 	if (!rawPath) return false;
-	for (const c of [...rebuiltForms(path.resolve(cwd, expandHome(rawPath))), ...kernelForms(rawPath, cwd)]) {
-		// TODO(TODO.md: Simplify the gate's modules): compare case-folded like the prefixes on macOS and Windows.
-		if (prot.exact.includes(c)) return true;
-		if (prot.prefixes.some((p) => isWithin(c, p))) return true;
+	for (const c of [...rebuiltForms(path.resolve(cwd, expandTilde(rawPath))), ...kernelForms(rawPath, cwd)]) {
+		if (prot.exact.some((e) => foldCase(e, prot.caseInsensitive) === foldCase(c, prot.caseInsensitive))) return true;
+		if (prot.prefixes.some((p) => isWithin(c, p, prot.caseInsensitive))) return true;
 		if (prot.writePatterns.some((re) => re.test(toRuleForm(c)))) return true;
 	}
 	return false;
@@ -253,9 +266,13 @@ export function isProtectedWritePath(rawPath: string, cwd: string, prot: Protect
 export function isProtectedReadPath(rawPath: string | undefined, cwd: string, prot: ProtectedSet): boolean {
 	if (prot.readDenied.length === 0) return false;
 	const target = rawPath ?? cwd; // a pathless read reads the cwd (#48)
-	for (const c of [...rebuiltForms(path.resolve(cwd, expandHome(target))), ...kernelForms(target, cwd)]) {
-		if (prot.readDenied.some((p) => isWithin(c, p))) return true;
-		if (prot.guardRoots.some((root) => isWithin(c, root)) && prot.readDenied.some((p) => isWithin(p, c))) return true;
+	for (const c of [...rebuiltForms(path.resolve(cwd, expandTilde(target))), ...kernelForms(target, cwd)]) {
+		if (prot.readDenied.some((p) => isWithin(c, p, prot.caseInsensitive))) return true;
+		if (
+			prot.guardRoots.some((root) => isWithin(c, root, prot.caseInsensitive)) &&
+			prot.readDenied.some((p) => isWithin(p, c, prot.caseInsensitive))
+		)
+			return true;
 	}
 	return false;
 }

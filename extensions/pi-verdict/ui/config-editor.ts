@@ -1,13 +1,12 @@
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { findProjectConfig, projectDotDir, samePath, userConfigPath } from "../agent-dir.ts";
+import { findProjectConfig, isProjectConfigStop, projectDotDir, userConfigPath } from "../agent-dir.ts";
 import { EMPTY_RULES, USER_CONFIG_TEMPLATE } from "../config.ts";
 import type { GateRuntime } from "../runtime.ts";
 import { reloadRules } from "../session-start.ts";
 import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "../trust.ts";
-import { errorMessage, isRecord } from "../untyped.ts";
+import { errorMessage, readJsonObject } from "../untyped.ts";
 import { notify } from "./notify.ts";
 
 // ============================================================================
@@ -38,23 +37,17 @@ const FOOTER_DESC = "footer status style";
 function projectConfigTarget(cwd: string, agentDir: string): string | null {
 	const found = findProjectConfig(cwd, agentDir);
 	if (found) return found;
-	if (samePath(cwd, os.homedir()) || samePath(cwd, path.dirname(path.dirname(agentDir)))) return null;
+	if (isProjectConfigStop(cwd, agentDir)) return null;
 	return path.join(path.resolve(cwd), projectDotDir(agentDir), "pi-verdict.json");
 }
 
 /** Parse a config file into its top-level object. A missing file yields the first-run template (user) or `{}` (local). */
 function readConfigObject(file: string, kind: "user" | "local"): { raw: Record<string, unknown> } | { error: string } {
 	if (!fs.existsSync(file)) return { raw: kind === "user" ? (JSON.parse(USER_CONFIG_TEMPLATE) as Record<string, unknown>) : {} };
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-	} catch (e) {
-		return { error: `${file} is not valid JSON (${errorMessage(e)}) — fix it by hand` };
-	}
-	if (!isRecord(parsed)) {
-		return { error: `${file}: top level must be a JSON object — fix it by hand` };
-	}
-	return { raw: parsed };
+	const read = readJsonObject(file);
+	if (read.kind === "unreadable") return { error: `${file} is not valid JSON (${read.detail}) — fix it by hand` };
+	if (read.kind === "not-object") return { error: `${file}: top level must be a JSON object — fix it by hand` };
+	return { raw: read.value };
 }
 
 /** Write the config object back as pretty JSON; null on success, the error message otherwise */

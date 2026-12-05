@@ -1,6 +1,6 @@
 import * as os from "node:os";
 import * as path from "node:path";
-import { baseForms, fold, isWithin } from "./paths.ts";
+import { baseForms, expandTilde, fold, isWithin } from "./paths.ts";
 import { isRecord } from "./untyped.ts";
 
 // ============================================================================
@@ -61,7 +61,7 @@ function parseEntry(value: unknown): FloorOverride | string {
 	for (const p of paths as string[]) {
 		const homeRelative = p === "~" || p.startsWith("~/");
 		if (!path.isAbsolute(p) && !homeRelative) return `scope path ${p} must be absolute or start with ~/`;
-		const abs = path.resolve(homeRelative ? path.join(os.homedir(), p.slice(1)) : p);
+		const abs = path.resolve(expandTilde(p));
 		// Every form counts, since a scope path that is a symlink to home would admit home by its real form.
 		const forms = baseForms(abs);
 		if (forms.some(coversHome)) return `scope path ${p} covers the home directory`;

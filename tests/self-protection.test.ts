@@ -188,6 +188,51 @@ describe("self-protection layer (ADR-0005)", () => {
 		},
 	);
 
+	// The case-insensitive branch is fixed at module load from `process.platform`, so these tests build the set for
+	// that platform explicitly.
+	describe("a case-insensitive filesystem (macOS, Windows)", () => {
+		const variant = (agentDir: string, ...segments: string[]) => path.join(agentDir, ...segments).toUpperCase();
+
+		test("a different-case spelling of the policy or the trust store is a protected write", async () => {
+			await withTempDir("pv-sp-ci-exact-", async (agentDir) => {
+				const prot = buildProtectedSet(agentDir, null, true);
+				for (const file of ["pi-verdict.json", "pi-verdict-trust.json"]) {
+					expect(isProtectedWritePath(variant(agentDir, "config", file), "/proj", prot), file).toBe(true);
+				}
+				expect(isProtectedWritePath(variant(agentDir, "config", "other.json"), "/proj", prot)).toBe(false);
+			});
+		});
+
+		test("a different-case project plugin-overrides.json is a protected write", () => {
+			const prot = buildProtectedSet(path.join(TMP_AGENT, "case-agent"), null, true);
+			expect(isProtectedWritePath("/proj/.OMP/Plugin-Overrides.json", "/proj", prot)).toBe(true);
+		});
+
+		test("a different-case bash spelling of a gate file matches a signature", async () => {
+			await withTempDir("pv-sp-ci-bash-", async (agentDir) => {
+				const prot = buildProtectedSet(agentDir, null, true);
+				for (const target of [
+					variant(agentDir, "config", "pi-verdict.json"),
+					variant(agentDir, "verdicts", "s.jsonl"),
+					"x/PI-VERDICT-RULES/a.json",
+				]) {
+					expect(
+						prot.bashPatterns.some((re) => re.test(`cp x ${target}`)),
+						target,
+					).toBe(true);
+				}
+			});
+		});
+
+		test("a case-sensitive filesystem keeps a different-case spelling a different file", async () => {
+			await withTempDir("pv-sp-cs-", async (agentDir) => {
+				const prot = buildProtectedSet(agentDir, null, false);
+				expect(isProtectedWritePath(variant(agentDir, "config", "pi-verdict.json"), "/proj", prot)).toBe(false);
+				expect(prot.bashPatterns.some((re) => re.test("cp x config/PI-VERDICT.JSON"))).toBe(false);
+			});
+		});
+	});
+
 	// What each install layout protects: the gate's own code and the adapter it imports, never a sibling it does not.
 	test("every install layout protects the gate's code, its adapter and its package root, by path and by bash signature", async () => {
 		type Layout = { own: string; writes: string[]; notWrites: string[]; bash: string[] };

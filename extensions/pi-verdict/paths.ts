@@ -66,11 +66,11 @@ const SYMLINK_HOP_BUDGET = 8;
  *  readlink (`SYMLINK_HOP_BUDGET`; exceeding marks the spelling unresolved), an existing non-link
  *  or a missing final component keeps the lexical candidate. A looping or unreadable link target
  *  returns `resolved: null` with `unresolved: true` — writes must fail closed there
- *  (kernelUnresolved). Inherits `~` expansion and caps length so a content-sized argument is not
+ *  (kernelUnresolved). Expands `~` as `expandTilde` does and caps length so a content-sized argument is not
  *  walked as a path. */
 export function kernelWalk(rawPath: string, cwd: string): { resolved: string | null; unresolved: boolean } {
 	if (!rawPath || rawPath.length > 4096) return { resolved: null, unresolved: false };
-	const expanded = rawPath.startsWith("~") ? os.homedir() + rawPath.slice(1) : rawPath;
+	const expanded = expandTilde(rawPath);
 	if (!expanded.includes("..")) {
 		try {
 			if (!fs.lstatSync(path.resolve(cwd, expanded)).isSymbolicLink()) return { resolved: null, unresolved: false };
@@ -153,13 +153,17 @@ export function kernelPath(rawPath: string, cwd: string): string | null {
  * Folded comparison is used only by denyPaths (S-rule comparison discipline lives in regex /i
  * —each keeps its own and is not unified by this module; see the “dual-form matching” entry). */
 export const CASE_INSENSITIVE_FS = process.platform === "darwin" || process.platform === "win32";
-export const fold = (s: string): string => (CASE_INSENSITIVE_FS ? s.toLowerCase() : s);
+
+/** Lowercases `s` when the filesystem it names ignores case. The flag is a parameter so a test can run either
+ *  platform's branch on any host. */
+export const foldCase = (s: string, caseInsensitive: boolean): string => (caseInsensitive ? s.toLowerCase() : s);
+export const fold = (s: string): string => foldCase(s, CASE_INSENSITIVE_FS);
 
 /** True when `child` is `base` or lies beneath it, compared case-folded on case-insensitive filesystems.
  *  A base that already ends in a separator, such as the filesystem root, contains every path under it. */
-export function isWithin(child: string, base: string): boolean {
-	const c = fold(child);
-	const b = fold(base);
+export function isWithin(child: string, base: string, caseInsensitive: boolean = CASE_INSENSITIVE_FS): boolean {
+	const c = foldCase(child, caseInsensitive);
+	const b = foldCase(base, caseInsensitive);
 	return c === b || c.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
 }
 
@@ -168,4 +172,15 @@ export function isWithin(child: string, base: string): boolean {
 export function relativeBeneath(child: string, base: string): string | null {
 	if (fold(child) === fold(base) || !isWithin(child, base)) return null;
 	return child.slice(base.endsWith(path.sep) ? base.length : base.length + 1);
+}
+
+/** Expands a leading tilde the way the host opens it, so every layer grades the file the host opens:
+ *  `~` is the home directory, `~/x` and `~\x` append to it without normalizing (a `..` stays for the kernel
+ *  walk to follow through a symlink), and `~name` is `$HOME/name`, not another user's home. Mirrors omp's
+ *  `expandTilde` (19.2.1). */
+export function expandTilde(p: string, home: string = os.homedir()): string {
+	if (p === "~") return home;
+	if (p.startsWith("~/") || p.startsWith("~\\")) return home + p.slice(1);
+	if (p.startsWith("~")) return path.join(home, p.slice(1));
+	return p;
 }

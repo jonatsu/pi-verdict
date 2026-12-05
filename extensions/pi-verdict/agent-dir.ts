@@ -79,15 +79,19 @@ export function samePath(a: string, b: string): boolean {
 	return n(a) === n(b);
 }
 
-/** Nearest <dir>/<dotDir>/pi-verdict.json walking up from cwd. Stops (exclusive) at the home dir
- *  and at the agent tree's root parent, so the global tree is never mistaken for a project.
+/** Whether `dir` is a directory the project-config search never reads from: the home dir and the agent tree's
+ *  root parent, so the global tree is never mistaken for a project. */
+export function isProjectConfigStop(dir: string, agentDir: string): boolean {
+	return [os.homedir(), path.dirname(path.dirname(agentDir))].some((stop) => samePath(stop, dir));
+}
+
+/** Nearest <dir>/<dotDir>/pi-verdict.json walking up from cwd, stopping (exclusive) at `isProjectConfigStop`.
  *  Applied only when the project is trusted (see readTrustStore). */
 export function findProjectConfig(cwd: string, agentDir: string): string | null {
 	const dot = projectDotDir(agentDir);
-	const stops = [os.homedir(), path.dirname(path.dirname(agentDir))];
 	let dir = path.resolve(cwd);
 	for (;;) {
-		if (stops.some((s) => samePath(s, dir))) return null;
+		if (isProjectConfigStop(dir, agentDir)) return null;
 		const candidate = path.join(dir, dot, "pi-verdict.json");
 		if (fs.existsSync(candidate)) return candidate;
 		const parent = path.dirname(dir);

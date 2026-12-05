@@ -2,8 +2,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { toolAccess } from "./access.ts";
 import { commandText, isCommandTool } from "./command-call.ts";
-import { expandHome } from "./floor.ts";
-import { baseForms, isWithin, kernelPath } from "./paths.ts";
+import { baseForms, expandTilde, isWithin, kernelPath } from "./paths.ts";
 
 // ============================================================================
 // denyPaths (ADR-0002): user-declared protected paths — deterministic ask
@@ -157,7 +156,7 @@ export function bashPathTokens(command: string, work?: WorkCounter): string[] {
 /** A path spelling with a leading `~` or `$HOME` expanded, as denyPaths spellings accept them. User-rule
  *  targets stay raw strings, with no `$` expansion. */
 export function expandPathSpelling(raw: string): string {
-	return expandHome(raw.replace(/^\$HOME(?=\/|$)/, os.homedir()));
+	return expandTilde(raw.replace(/^\$HOME(?=\/|$)/, os.homedir()));
 }
 
 /** Normalized forms of one path for denyPaths comparison: base tier (ADR-0002) plus, for

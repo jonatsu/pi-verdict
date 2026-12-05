@@ -5,7 +5,7 @@ import { escapeRegExp } from "./agent-dir.ts";
 import { isWithin } from "./paths.ts";
 import { BASH_MAX_MATCH_LEN, inOrder, joinContinuations, type Tripwire, tripwireHit } from "./shell.ts";
 import { anyCommandIn, gitSubcommandIndex, mayExpand, wordBasename } from "./shell-words.ts";
-import { errorMessage, isRecord } from "./untyped.ts";
+import { errorMessage, isRecord, parseJsonObject } from "./untyped.ts";
 
 // ============================================================================
 // Command rules: the user's cc-safety-net-shaped rules over command words (ADR-0013)
@@ -161,13 +161,10 @@ export interface LoadedRulebook {
  *  other top-level fields (`allowed_commands`, `version`, `author` …) are ignored. A book whose header is
  *  invalid loads no rule. */
 export function parseRulebook(text: string, prefix: RuleSource["prefix"], budget: ArgBudget): LoadedRulebook {
-	let raw: unknown;
-	try {
-		raw = JSON.parse(text);
-	} catch (err) {
-		return { book: null, rules: [], tests: [], errors: [`rulebook parse failed: ${errorMessage(err)}`] };
-	}
-	if (!isRecord(raw)) return { book: null, rules: [], tests: [], errors: ["rulebook must be an object"] };
+	const read = parseJsonObject(text);
+	if (read.kind === "unreadable") return { book: null, rules: [], tests: [], errors: [`rulebook parse failed: ${read.detail}`] };
+	if (read.kind === "not-object") return { book: null, rules: [], tests: [], errors: ["rulebook must be an object"] };
+	const raw = read.value;
 	const { name, rulebook_version: version } = raw;
 	if (typeof name !== "string" || !NAME_PATTERN.test(name))
 		return { book: null, rules: [], tests: [], errors: ["rulebook name is invalid"] };

@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { agentDirPath, escapeRegExp } from "./agent-dir.ts";
 import { type FloorOverrides, NO_OVERRIDES, overrideFor } from "./floor-overrides.ts";
 import { currentXdgConfigRoots, tmpdirExempt } from "./floor-roots.ts";
-import { baseForms, isWithin, kernelWalk, rebuiltForms } from "./paths.ts";
+import { baseForms, expandTilde, isWithin, kernelWalk, rebuiltForms } from "./paths.ts";
 import { BASH_FLOOR_RULE_IDS, LiftedRules, type RuleResult } from "./shell.ts";
 
 // ============================================================================
@@ -16,10 +16,6 @@ import { BASH_FLOOR_RULE_IDS, LiftedRules, type RuleResult } from "./shell.ts";
  *  (which path.resolve roots at the cwd drive) match like their POSIX counterparts.
  *  On POSIX a backslash is a legal filename character and is left untouched. */
 export const toRuleForm = (f: string): string => (path.sep === "\\" ? f.replace(/\\/g, "/").replace(/^[A-Za-z]:(?=\/)/, "") : f);
-
-export function expandHome(p: string): string {
-	return p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p;
-}
 
 /** Rule forms of a root directory — lexical and, when it resolves, realpath — regex-escaped. */
 const rootRuleForms = (raw: string): string[] => {
@@ -332,7 +328,7 @@ function canonicalPathForms(
 	rawPath: string,
 	cwd: string,
 ): { abs: string; forms: string[]; ruleForms: string[]; walk: ReturnType<typeof kernelWalk> } {
-	const abs = path.resolve(cwd, expandHome(rawPath));
+	const abs = path.resolve(cwd, expandTilde(rawPath));
 	const walk = kernelWalk(rawPath, cwd);
 	const forms = [...new Set([...rebuiltForms(abs), ...(walk.resolved === null ? [] : rebuiltForms(walk.resolved))])];
 	return { abs, forms, ruleForms: forms.map(toRuleForm), walk };
@@ -380,7 +376,7 @@ const PROC_ENVIRON_ANCESTOR = /^\/proc(?:\/(?:\d+|self|thread-self)(?:\/task(?:\
  *  holds a process environment, so a recursive search of it reads a credential? A directory such as `~/.ssh` is already an S0 deny; the agent directory and
  *  `~/.docker` are not, because only some files inside them are secret. */
 export function s0DirectoryBeneath(target: string, cwd: string): boolean {
-	const abs = path.resolve(cwd, expandHome(target));
+	const abs = path.resolve(cwd, expandTilde(target));
 	if (baseForms(abs).some((t) => PROC_ENVIRON_ANCESTOR.test(toRuleForm(t)))) return true;
 	const dirs = credentialDirectories().flatMap((d) => baseForms(d));
 	return baseForms(abs).some((t) => dirs.some((d) => isWithin(d, t)));

@@ -4,7 +4,7 @@ import { findProjectConfig, userConfigPath } from "./agent-dir.ts";
 import { type CommandRuleSet, loadCommandRules, NO_COMMAND_RULES } from "./command-rules.ts";
 import { type FloorOverrides, NO_OVERRIDES, parseFloorOverrides } from "./floor-overrides.ts";
 import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "./trust.ts";
-import { errorMessage, isRecord } from "./untyped.ts";
+import { errorMessage, readJsonObject } from "./untyped.ts";
 
 // ============================================================================
 // User configuration: the `UserRules` schema, the config key table, the starter template, and `loadUserRules`
@@ -397,17 +397,16 @@ function isProjectTrusted(
 
 /** Reads a trusted project config. A failure drops the override and degrades the policy (ADR-0010). */
 function readProjectConfig(projectFile: string, report: LoadReport): Record<string, unknown> | undefined {
-	const parsed = readJsonFile(projectFile);
-	if (!parsed.ok) {
-		report.dropProtection(`project config parse failed: ${parsed.message} — project overrides not loaded (${projectFile})`);
+	const read = readJsonObject(projectFile);
+	if (read.kind === "unreadable") {
+		report.dropProtection(`project config parse failed: ${read.detail} — project overrides not loaded (${projectFile})`);
 		return undefined;
 	}
-	const value = parsed.value;
-	if (!isRecord(value)) {
+	if (read.kind === "not-object") {
 		report.dropProtection(`project config ${projectFile}: top level must be a JSON object — project overrides not loaded`);
 		return undefined;
 	}
-	return value;
+	return read.value;
 }
 
 /** Merges the project's keys over the user's through `PROJECT_OVERRIDE_DIRECTION`, so a key the table lacks is

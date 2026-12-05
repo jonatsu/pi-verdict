@@ -2,7 +2,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { collectStrings, toolAccess } from "./access.ts";
 import { bashPathTokens, commandForPathTokens, denyPathForms } from "./deny-paths.ts";
-import { baseForms, CASE_INSENSITIVE_FS } from "./paths.ts";
+import { baseForms, CASE_INSENSITIVE_FS, isWithin } from "./paths.ts";
 
 // ============================================================================
 // Protected-path redaction of model payloads (ADR-0002)
@@ -42,7 +42,6 @@ export function redactorFor(
 	platform: RedactionPlatform = HOST_REDACTION_PLATFORM,
 	strict = false,
 ): RedactorFn {
-	const fold = (s: string): string => (platform.caseInsensitive ? s.toLowerCase() : s);
 	const spellings = new Set<string>();
 	const home = os.homedir();
 	for (const base of bases) {
@@ -50,8 +49,7 @@ export function redactorFor(
 		// `~/` and `$HOME`/`${HOME}` spellings of the same base, plus the home-relative tail
 		// (e.g. `/.ssh/`) when the base sits under the user's home directory. The bare tail matches
 		// the same directory name in any other tree, so the strict ask match leaves it out.
-		const relativeToHome =
-			home && (fold(base) === fold(home) || fold(base).startsWith(fold(home + path.sep))) ? base.slice(home.length) : null;
+		const relativeToHome = home && isWithin(base, home, platform.caseInsensitive) ? base.slice(home.length) : null;
 		if (relativeToHome !== null && relativeToHome !== "") {
 			const prefixedForms = [`~${relativeToHome}`, `$HOME${relativeToHome}`, `{HOME}${relativeToHome}`];
 			for (const form of strict ? prefixedForms : [relativeToHome, ...prefixedForms]) {
@@ -63,7 +61,7 @@ export function redactorFor(
 		const withoutSep = base.endsWith(path.sep) ? base.slice(0, -path.sep.length) : "";
 		if (withoutSep) spellings.add(withoutSep);
 		// The cwd-relative spelling of an in-cwd base, which a past call may use ("secrets/a.txt").
-		const relToCwd = fold(base).startsWith(fold(cwd + path.sep)) ? path.relative(cwd, base) : null;
+		const relToCwd = isWithin(base, cwd, platform.caseInsensitive) ? path.relative(cwd, base) : null;
 		if (relToCwd) spellings.add(relToCwd);
 	}
 	if (spellings.size === 0) return () => false;
@@ -71,11 +69,7 @@ export function redactorFor(
 	// hit does; a command is tokenized first, so every spelling the `denyPaths` layer catches redacts here.
 	const hits = (text: string): boolean => {
 		for (const form of denyPathForms(text, cwd)) {
-			const folded = fold(form);
-			for (const spelling of spellings) {
-				const base = fold(spelling);
-				if (folded === base || folded.startsWith(base.endsWith(path.sep) ? base : base + path.sep)) return true;
-			}
+			for (const spelling of spellings) if (isWithin(form, spelling, platform.caseInsensitive)) return true;
 		}
 		return false;
 	};

@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { adjudicate, expandHostPath, hostPathForms, hostReadPath, redactorFor, SessionState } from "../extensions/pi-verdict/index.ts";
+import { kernelWalk } from "../extensions/pi-verdict/paths.ts";
 import { adjudicateEnv } from "./helpers/adjudicate-env.ts";
 import { clearAudit, readAudit, session, setConfig, toolCall, useTestAgentDir } from "./helpers/harness.ts";
 import { withTempDir } from "./helpers/temp.ts";
@@ -43,6 +44,28 @@ describe("host path spelling (ADR-0009)", () => {
 		expect(expandHostPath("file:///etc/%73hadow", "/h")).toBe("/etc/shadow");
 		expect(expandHostPath("~/a\u00A0b\u2003c", "/h")).toBe("/h/a b c");
 		expect(expandHostPath("\\\\?\\C:\\x\\y", "/h")).toBe("C:\\x\\y");
+	});
+
+	test("the kernel walk expands a tilde the way the host does, `~name` included", async () => {
+		await withTempDir(
+			".pv-tilde-walk-",
+			(dir) => {
+				fs.mkdirSync(path.join(dir, "a", "b"), { recursive: true });
+				fs.mkdirSync(path.join(dir, "vault"));
+				fs.symlinkSync(path.join(dir, "a", "b"), path.join(dir, "lnk"));
+				const rel = path.relative(home, dir);
+				// A leaf symlink makes the walk resolve, so a wrong expansion shows as null instead of as agreement.
+				const linkTarget = fs.realpathSync(path.join(dir, "a", "b"));
+				for (const spelled of [`~/${rel}/lnk`, `~${rel}/lnk`]) {
+					expect(kernelWalk(spelled, "/proj").resolved, spelled).toBe(linkTarget);
+				}
+				// `~/x` keeps its `..` for the walk; the host joins `~name` onto the home, which collapses it first.
+				const vault = fs.realpathSync(path.join(dir, "vault"));
+				expect(kernelWalk(`~/${rel}/lnk/../../vault`, "/proj").resolved).toBe(vault);
+				expect(kernelWalk(`~${rel}/lnk/../../vault`, "/proj").resolved).toBeNull(); // collapsed to a plain path, so no walk
+			},
+			home,
+		);
 	});
 
 	test("expandHostPath leaves ordinary spellings alone", () => {

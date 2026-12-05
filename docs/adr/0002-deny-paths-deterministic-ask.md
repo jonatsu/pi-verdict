@@ -28,7 +28,7 @@ classifier prompt leaves the machine bound for the model provider.
    protected. It is a **path-semantic declaration** — unlike `deny` regexes
    (string patterns, the user owns the normalization assumptions), the tool
    owns normalization here.
-2. **Normalization pipeline (both sides, same scale)**: `expandHome` →
+2. **Normalization pipeline (both sides, same scale)**: `expandTilde` →
    `path.resolve(cwd, p)` (lexical layer, never fails, handles nonexistent
    paths and glob tokens) → `fs.realpathSync` attempt (enhancement layer:
    resolves symlink indirection such as `ln -s ~/sensitive /tmp/loot`);

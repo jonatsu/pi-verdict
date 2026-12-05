@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { adjudicate, SessionState } from "../extensions/pi-verdict/index.ts";
+import { adjudicate, redactorFor, SessionState } from "../extensions/pi-verdict/index.ts";
 import { adjudicateEnv } from "./helpers/adjudicate-env.ts";
 import { makeHarness, session, setConfig, toolCall, useTestAgentDir } from "./helpers/harness.ts";
 import { withTempDir } from "./helpers/temp.ts";
@@ -119,6 +119,31 @@ describe("denyPaths (ADR-0002)", () => {
 		const h2 = session({ denyPaths: [SENS] });
 		await toolCall(h2, "bash", { command: `cat ${path.join(link, "secret.md")}` });
 		expect(h2.confirms).toBe(1);
+	});
+
+	// The shell expands `~/` to the home directory and the kernel then resolves `..` through the symlink, so the
+	// tilde spelling must reach the same file as the absolute and `$HOME` spellings do.
+	test("a tilde spelling with `..` after a symlink hits denyPaths like the absolute spelling", async () => {
+		await withTempDir(
+			".pv-tilde-kernel-",
+			async (dir) => {
+				fs.mkdirSync(path.join(dir, "vault"));
+				fs.mkdirSync(path.join(dir, "a", "b"), { recursive: true });
+				fs.writeFileSync(path.join(dir, "vault", "x.md"), "secret");
+				fs.symlinkSync(path.join(dir, "a", "b"), path.join(dir, "lnk")); // lnk/../.. is `dir`, not its lexical parent
+				const homeRelative = path.relative(os.homedir(), dir);
+				const tail = "/lnk/../../vault/x.md";
+				for (const spelled of [`${dir}${tail}`, `$HOME/${homeRelative}${tail}`, `~/${homeRelative}${tail}`]) {
+					const h = session({ denyPaths: [path.join(dir, "vault")] });
+					await toolCall(h, "bash", { command: `cat ${spelled}` });
+					expect(h.confirms, spelled).toBe(1);
+					expect(h.calls.length, spelled).toBe(0);
+				}
+				const redact = redactorFor("/proj", [path.join(dir, "vault")]);
+				expect(redact({ command: `cat ~/${homeRelative}${tail}` })).toBe(true);
+			},
+			os.homedir(),
+		);
 	});
 
 	test("negative: sibling sharing a prefix does not hit (segment boundary)", async () => {

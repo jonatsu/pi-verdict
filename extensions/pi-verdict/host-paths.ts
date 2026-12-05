@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { expandTilde } from "./paths.ts";
 import { BASH_MAX_MATCH_LEN } from "./shell.ts";
 
 // ============================================================================
@@ -72,21 +73,13 @@ function stripExtendedLengthPrefix(target: string): string {
 	return drive ? drive[1] : target;
 }
 
-function expandHostTilde(target: string, home: string): string {
-	if (target === "~") return home;
-	if (target.startsWith("~/") || target.startsWith("~\\")) return home + target.slice(1);
-	// `~name` is `$HOME/name`: the host joins the remainder onto the home directory.
-	if (target.startsWith("~")) return path.join(home, target.slice(1));
-	return target;
-}
-
 /** The path the host opens for a model-written path argument; mirrors omp's expandPath (18.6.1).
  *  A stray leading `:` goes first, then the `@` shorthand, unicode spaces, a `file://` URL, a Win32
  *  extended-length prefix and the tilde. */
 export function expandHostPath(target: string, home: string = os.homedir()): string {
 	const colonless = /^:(?=[/\\~]|\.\.?[/\\]|[A-Za-z]:)/.test(target) ? target.slice(1) : target;
 	const spaced = stripHostAtPrefix(colonless).replace(HOST_UNICODE_SPACES, " ");
-	return expandHostTilde(stripExtendedLengthPrefix(hostFileUrlToPath(spaced)), home);
+	return expandTilde(stripExtendedLengthPrefix(hostFileUrlToPath(spaced)), home);
 }
 
 /** Longest target the host spellings are derived for: a longer one is an over-cap action that is
