@@ -9,12 +9,7 @@ import {
 	type GitInvocation,
 	ghRunsIn,
 	gitRunsIn,
-	hasUnsoundWord,
-	isShellOperator,
-	MIN_LONG_PREFIX,
 	mentionsAny,
-	runnerHasCommand,
-	shellWords,
 	wordBasename,
 } from "./shell-words.ts";
 
@@ -173,7 +168,10 @@ const GIT_PUSH_FORCE_RULE: BashDangerRule = {
 
 /** Matches an `rm` word, then a short option bundle with `r`, quoted or not, or `--recursive` cut anywhere
  *  after `--r`, as a whole word. */
-const RM_RECURSIVE_TRIPWIRE: Tripwire = inOrder(/\brm\b/i, /\s['"]?-[a-zA-Z]*r|--r(?:e(?:c(?:u(?:r(?:s(?:i(?:ve?)?)?)?)?)?)?)?(?![\w-])/i);
+export const RM_RECURSIVE_TRIPWIRE: Tripwire = inOrder(
+	/\brm\b/i,
+	/\s['"]?-[a-zA-Z]*r|--r(?:e(?:c(?:u(?:r(?:s(?:i(?:ve?)?)?)?)?)?)?)?(?![\w-])/i,
+);
 
 const BASH_DANGER_RULES: readonly BashDangerRule[] = [
 	// Graded by target in the word view (ADR-0013); the tripwire alone decides a Python cell's shell lines.
@@ -332,118 +330,6 @@ export function gitPushForce(command: string): boolean {
 	return ruleHits(GIT_PUSH_FORCE_RULE, command, "words");
 }
 
-/** git flags that turn a read-shaped invocation into a write: `--output`/`-o` write a
- *  file, `--exec`/`--ext-diff`/`--textconv` run a program, `--git-dir`/`--work-tree` retarget the
- *  repository. Matched as bare or attached (`--output=…`, `-o…`). The reads outside the work tree and
- *  the configuration that runs a program (`-c`, `--config-env`) are refused by `allowOperandsAdmit`. */
-const GIT_WRITE_FLAGS = ["--output", "-o", "--exec", "--ext-diff", "--textconv", "--git-dir", "--work-tree"];
-
-/** The options with which a command runs another program or writes a file. A write option's value
- *  would be graded as a read, so the option itself refuses the allow. `words` match a whole word
- *  (find's actions); `long` names match bare, with `=value`, or abbreviated to a unique prefix as getopt
- *  allows; `short` letters match inside a short-option bundle, and for tar also in its old-style first
- *  word (`tar xIf`). */
-interface SideEffectOptions {
-	readonly words?: readonly string[];
-	readonly long?: readonly string[];
-	readonly short?: RegExp;
-	readonly oldStyle?: boolean;
-}
-
-const FD_PROGRAM: SideEffectOptions = { long: ["--exec", "--exec-batch"], short: /[xX]/ };
-const TAR_PROGRAM: SideEffectOptions = {
-	long: [
-		"--to-command",
-		"--use-compress-program",
-		"--checkpoint-action",
-		"--info-script",
-		"--new-volume-script",
-		"--rsh-command",
-		"--rmt-command",
-	],
-	short: /[IF]/,
-	oldStyle: true,
-};
-
-const SIDE_EFFECT_OPTIONS: Readonly<Record<string, SideEffectOptions>> = {
-	find: { words: ["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"] },
-	fd: FD_PROGRAM,
-	fdfind: FD_PROGRAM,
-	rg: { long: ["--pre"] },
-	tar: TAR_PROGRAM,
-	bsdtar: TAR_PROGRAM,
-	gtar: TAR_PROGRAM,
-	// zip's `-TT` is one two-letter option, so it matches only spelled out.
-	zip: { long: ["--unzip-command"], short: /TT/ },
-	rsync: { long: ["--rsh", "--rsync-path"], short: /e/ },
-	sort: { long: ["--output", "--compress-program"], short: /o/ },
-};
-
-/** True when `word` is one of the command's side-effect options. Over-approximates: an option's value
- *  that looks like one also counts, which only sends the call to the classifier. */
-function hasSideEffect(word: string, first: boolean, options: SideEffectOptions): boolean {
-	if (options.words?.includes(word)) return true;
-	if (word.startsWith("--")) {
-		const name = word.split("=")[0];
-		return name.length >= MIN_LONG_PREFIX && (options.long ?? []).some((full) => full.startsWith(name));
-	}
-	if (options.short === undefined) return false;
-	if (word.startsWith("-")) return options.short.test(word.slice(1));
-	return first && options.oldStyle === true && /^[A-Za-z]+$/.test(word) && options.short.test(word);
-}
-
-/**
- * Whether a user `allow` regex may admit this command (ADR-0008). The allow layer tests
- * raw command text, so a regex anchored on the first word (`^ls\b`) would otherwise admit a whole
- * compound command — `ls\nbash /tmp/evil.sh`, `ls & npm install …`, `ls $(…)` — with no model
- * judgment, and a read-shaped `git log --output=<path>` would admit a write. An allow is granted
- * only for ONE simple command: false (allow skipped → the call reaches the classifier) on an
- * operator or newline, an unsound parse, a redirection other than to `/dev/null`, a re-parser in
- * command position (`xargs`, `find … -exec`), a runner with a command to run (`env npx x`,
- * `timeout 5 sh`), an option that runs a program (`fd -x`, `rg --pre`, `tar -I`) or writes a file
- * (`find -fprint`, `sort -o`), or a `git` invocation carrying a write flag. It checks the shape only;
- * `allowOperandsAdmit` grades what the operands touch.
- *
- * The narrowing direction is the safe one: a rejected allow never denies, it only defers to the
- * classifier. Redirect targets are not graded here; the classifier judges them (ADR-0008).
- */
-export function allowAdmits(command: string): boolean {
-	if (!command.trim()) return false;
-	// A redirection other than to /dev/null, checked on the raw text because the scanner drops `<`/`>`.
-	const stripped = command.replace(/\d?&?>>?\s*\/dev\/null/g, "").replace(/<\s*\/dev\/null/g, "");
-	if (/[<>]/.test(stripped)) return false;
-	// POSIX sh reads `&>` as a background `&` and then a redirection, so a word after it may run as
-	// a second command; only the shell-word view reads it as one redirection.
-	if (command.includes("&>")) return false;
-	// A recursive delete may drop uncommitted work that only the classifier, with the session's context, can
-	// judge (ADR-0013). Checked on the raw text, so one inside an `sh -c` script counts too.
-	if (tripwireHit(command, RM_RECURSIVE_TRIPWIRE)) return false;
-	const words = shellWords(command);
-	if (hasUnsoundWord(words)) return false;
-	// An operator or newline means more than one simple command.
-	for (const w of words) {
-		if (isShellOperator(w) || w === "\n") return false;
-	}
-	// A re-parser, or an option that runs a program, runs words the scanner never paired; a write
-	// option's target would be graded as a read.
-	for (let i = 0; i < words.length; i++) {
-		const base = wordBasename(words[i]);
-		if (base === "xargs") return false;
-		const effects = SIDE_EFFECT_OPTIONS[base];
-		if (effects && words.slice(i + 1).some((w, k) => hasSideEffect(w, k === 0, effects))) return false;
-	}
-	// A runner (`env`, `timeout`, `nohup`) runs the command after its options, which the regex never judged.
-	if (runnerHasCommand(words)) return false;
-	if (words.length > 0 && wordBasename(words[0]) === "git") {
-		for (const w of words) {
-			for (const flag of GIT_WRITE_FLAGS) {
-				if (w === flag || w.startsWith(`${flag}=`) || (flag === "-o" && w.startsWith("-o") && w.length > 2)) return false;
-			}
-		}
-	}
-	return true;
-}
-
 type RuleVerdict = "allow" | "deny" | "gray" | "ask";
 export interface RuleResult {
 	verdict: RuleVerdict;
@@ -546,38 +432,4 @@ function classifyShellText(command: string, floorOn: boolean, view: FloorView, l
 	if (!command.trim()) return { verdict: "allow", reason: "empty command", rule: "empty-command" };
 	// No built-in allowlist: every command the floor passes goes to user rules and the classifier.
 	return lifted.onto({ verdict: "gray", reason: "no built-in allowlist" });
-}
-
-/** Direct shell APIs in py cell text: omp injects `__omp_shell` into the cell
- *  namespace, and subprocess/os.system stay importable — a model can shell out without a `!`
- *  line. A tripwire, not a parser: the whole line is pushed and the danger rules (regexes over
- *  text) do the matching. */
-const PY_SHELL_API = /(^|[^\w.])(__omp_shell\s*\(|subprocess\.(?:Popen|run|call|check_call|check_output)\s*\(|os\.system\s*\()/;
-
-/** The `language` of an omp `eval` cell that holds Python, the only language whose shell lines the floor extracts. */
-export const PY_EVAL_LANGUAGE = "py";
-
-/** Returns the lines of a Python `eval` cell that run a shell command, so the bash floor can check them:
- *  a `!` line (also `name = !cmd`), every line after `%%bash`, and a direct shell call (`subprocess.*`,
- *  `os.system(`, `__omp_shell(`). A plain line scan, so a `!` inside a string also counts; that only adds
- *  scrutiny. Mirrors omp's py cell transform (18.6.1). JS cells get no extraction (ADR-0009). */
-export function pyEvalShellLines(code: string): string[] {
-	const lines = code.split("\n");
-	const out: string[] = [];
-	for (let i = 0; i < lines.length; i++) {
-		const stripped = lines[i].replace(/^[ \t]*/, "");
-		if (/^%%bash(?:\s|$)/.test(stripped)) {
-			out.push(...lines.slice(i + 1));
-			break;
-		}
-		if (stripped.startsWith("!")) {
-			out.push(stripped.slice(1).trim());
-			continue;
-		}
-		const assign = /^[ \t]*[A-Za-z_][A-Za-z_0-9.[\], ]*?\s*=\s*(.+)$/.exec(lines[i]);
-		const rhs = assign?.[1].trim();
-		if (rhs?.startsWith("!")) out.push(rhs.slice(1).trim());
-		else if (PY_SHELL_API.test(stripped)) out.push(stripped);
-	}
-	return out;
 }

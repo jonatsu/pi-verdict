@@ -1,8 +1,9 @@
 import { codeText, multiTargetDetailSuffix, type ToolAccess, toolAccess, userRuleTargets } from "./access.ts";
 import { ACTION_LINE_MAX_CHARS, actionCallLine } from "./action-line.ts";
+import { allowAdmits } from "./allow-guard.ts";
 import { allowOperandsAdmit } from "./allow-operands.ts";
 import { hitCodeLoadPath } from "./code-loading.ts";
-import { commandText, isCommandTool } from "./command-call.ts";
+import { commandIsText, commandText, isCommandTool } from "./command-call.ts";
 import { type CommandRule, type CommandRuleAction, matchingCommandRules } from "./command-rules.ts";
 import type { UserRules } from "./config.ts";
 import { commandWorkingDirectory, type DeleteContext, deleteGrader } from "./delete-grade.ts";
@@ -11,19 +12,11 @@ import { globStaysInProject, s0DirectoryBeneath } from "./floor.ts";
 import { overrideFor } from "./floor-overrides.ts";
 import { isHostInternalUrl, readMayRelocate } from "./host-paths.ts";
 import { baseForms } from "./paths.ts";
+import { PY_EVAL_LANGUAGE, pyEvalShellLines } from "./py-cells.ts";
 import type { CallPredicate } from "./redaction.ts";
 import { secretReads } from "./secret-reads.ts";
 import { type ProtectedSet, selfProtectCheck } from "./self-protection.ts";
-import {
-	allowAdmits,
-	classifyBash,
-	classifyPyShellLines,
-	type FloorHit,
-	type FloorLift,
-	PY_EVAL_LANGUAGE,
-	pyEvalShellLines,
-	type RuleResult,
-} from "./shell.ts";
+import { classifyBash, classifyPyShellLines, type FloorHit, type FloorLift, type RuleResult } from "./shell.ts";
 import type { ShellState } from "./shell-state.ts";
 import { classifyReads, classifyWrites, type HostKind, isDeviceUrl } from "./target-grade.ts";
 
@@ -64,7 +57,7 @@ interface RuleCall {
 	readonly relocatable: boolean;
 	/** A target in one of the host's internal URL schemes. */
 	readonly internalUrl: boolean;
-	/** True when a user `allow` rule or `tools` entry may admit the call. */
+	/** True when a user `allow` rule or `tools` entry may admit the call. A refusal defers to the classifier. */
 	readonly vouchable: boolean;
 	/** The command rules the call's shell text matches, in rule order (ADR-0013). */
 	readonly commandRules: readonly CommandRule[];
@@ -124,7 +117,14 @@ function readCall(toolName: string, input: Record<string, unknown>, ctx: RuleCon
 		targets: userRuleTargets(toolName, input, ctx.commandCwd),
 		relocatable,
 		internalUrl,
-		vouchable: ctx.commandCwdExact && !ctx.policyDegraded && !access.globbed && !access.opaque && !relocatable && !internalUrl,
+		vouchable:
+			ctx.commandCwdExact &&
+			!ctx.policyDegraded &&
+			!access.globbed &&
+			!access.opaque &&
+			!relocatable &&
+			!internalUrl &&
+			commandIsText(toolName, input),
 		commandRules: matchingCommandRules(shellText(toolName, input, access), ctx.userRules.commandRules),
 	};
 }

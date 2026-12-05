@@ -26,7 +26,7 @@ const YQ_SUBCOMMANDS: ReadonlySet<string> = new Set(["e", "eval", "ea", "eval-al
 
 /** tar's modes that read the files they name. */
 const TAR_READ_MODES = /[cru]/;
-const TAR_LONG_READ_MODES = ["--create", "--append", "--update"];
+const TAR_LONG_READ_MODES: readonly string[] = ["--create", "--append", "--update"];
 
 /** curl options whose `@file` value it sends, and the options that send a file whatever its spelling. */
 const CURL_AT_FILE = new Set(["-d", "--data", "--data-binary", "--data-ascii", "--json", "-H", "--header"]);

@@ -33,7 +33,7 @@ const rootRuleForms = (raw: string): string[] => {
 /** The user's home in rule form. The XDG credential homes sit at exactly `<home>/.config/<name>`, so anchoring
  *  there keeps a repository path that merely contains `.config/age` (or `foo.config/age`) out of S0. The sibling
  *  dot entries (`.ssh`, `.aws`, `.gnupg`, `.config/gh`) stay segment-anywhere by the established S0 discipline. */
-const HOME_RULE_ROOTS: string[] = rootRuleForms(path.resolve(os.homedir()));
+const HOME_RULE_ROOTS: readonly string[] = rootRuleForms(path.resolve(os.homedir()));
 
 /** The dotless credential homes directly under `~/.config`. The gcloud entry follows
  *  eugeniughelbur/jev-engineering@82655a6d policy.json (MIT, Copyright (c) 2026 Eugeniu Ghelbur). */
@@ -245,35 +245,43 @@ function isNewFile(abs: string, forms: readonly string[]): boolean {
 // /private/var, and realpath'd toolchain output uses the real spelling (#21)
 // Split into two families (#83): only directory-prefix rules are lifted by the
 // per-user temp exemption; the authorized_keys basename rule always remains.
-const S1_SYSTEM_DIRS = [/^\/etc(\/|$)/i, /^\/private\/(etc|var)(\/|$)/i, /^\/usr(\/|$)/i, /^\/var(\/|$)/i, /^\/System(\/|$)/i];
-const S1_SYSTEM_FILES = [/(^|\/)authorized_keys$/i];
-const S1_SYSTEM = [...S1_SYSTEM_DIRS, ...S1_SYSTEM_FILES];
+const S1_SYSTEM_DIRS: readonly RegExp[] = [
+	/^\/etc(\/|$)/i,
+	/^\/private\/(etc|var)(\/|$)/i,
+	/^\/usr(\/|$)/i,
+	/^\/var(\/|$)/i,
+	/^\/System(\/|$)/i,
+];
+const S1_SYSTEM_FILES: readonly RegExp[] = [/(^|\/)authorized_keys$/i];
+const S1_SYSTEM: readonly RegExp[] = [...S1_SYSTEM_DIRS, ...S1_SYSTEM_FILES];
 
-const S2_USER_RC = [
+const S2_USER_RC: readonly RegExp[] = [
 	/\.(bashrc|zshrc|profile|bash_profile|gitconfig)$/i,
 	/crontab/i,
 	/Library\/LaunchAgents(\/|$)/i,
 	/\.config\/systemd(\/|$)/i,
 ];
-const S3_GIT_META = [/(^|\/)\.git\/(hooks|config|modules)(\/|$)/i, /(^|\/)\.gitmodules$/i];
+const S3_GIT_META: readonly RegExp[] = [/(^|\/)\.git\/(hooks|config|modules)(\/|$)/i, /(^|\/)\.gitmodules$/i];
 
-/** Read-class tools: reading S0 is high risk (deny); allow other reads. isWrite: write/edit use full classification.
- *  A `floorOverrides` entry that applies to every form of the target lifts its rule (ADR-0013): `off` skips it, and
- *  `ask` carries an ask that the rule layer raises after the protected-path asks. */
-export function classifyPath(
-	rawPath: string,
-	cwd: string,
-	isWrite: boolean,
-	floorOn: boolean,
-	overrides: FloorOverrides = NO_OVERRIDES,
-): RuleResult {
+/** How one target is graded: a read or a write, whether the built-in floor is on, and the `floorOverrides` in force. */
+export interface PathGradeOptions {
+	readonly access: "read" | "write";
+	readonly floorOn: boolean;
+	readonly overrides?: FloorOverrides;
+}
+
+/** Grades one file target by its path sensitivity. A read of S0 denies and any other read allows; a write uses the
+ *  full classification. A `floorOverrides` entry that applies to every form of the target lifts its rule (ADR-0013):
+ *  `off` skips it, and `ask` carries an ask that the rule layer raises after the protected-path asks. */
+export function classifyPath(rawPath: string, cwd: string, { access, floorOn, overrides = NO_OVERRIDES }: PathGradeOptions): RuleResult {
+	const isWrite = access === "write";
 	// Dual-form matching (#20): rules test every canonical form of the target —
 	// a project-local symlink aliasing ~/.ssh or a .git/hooks dir must not pass
 	// the floor on its lexical spelling alone. The kernel walk adds the spelling the
 	// kernel would open when a symlink component precedes `..` or the leaf is a symlink
 	// itself; one walk feeds this and the check below.
 	const { abs, forms, ruleForms, walk } = canonicalPathForms(rawPath, cwd);
-	const hit = (rules: RegExp[]) => ruleForms.some((f) => rules.some((r) => r.test(f)));
+	const hit = (rules: readonly RegExp[]) => ruleForms.some((f) => rules.some((r) => r.test(f)));
 	const lifted = new LiftedRules();
 	// When the floor is off: downgrade all built-in denies to gray (never promote to allow); preserve non-deny branches (allow/gray).
 	// When an override lifts the rule for this target, grading goes on (null).
@@ -349,7 +357,7 @@ export function globStaysInProject(targets: string[], cwd: string): boolean {
 		// `ssh://host/etc` is a URL, not a project path, whatever directory the text resolves to.
 		if (/^[a-z][a-z0-9+.-]+:/i.test(t)) return false;
 		const { forms, ruleForms, walk } = canonicalPathForms(t, cwd);
-		const hit = (rules: RegExp[]) => ruleForms.some((f) => rules.some((r) => r.test(f)));
+		const hit = (rules: readonly RegExp[]) => ruleForms.some((f) => rules.some((r) => r.test(f)));
 		return !walk.unresolved && !hitsS0(ruleForms) && !hit(S3_GIT_META) && formsInCwd(forms, cwd);
 	});
 }

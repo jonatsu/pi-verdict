@@ -177,7 +177,8 @@ A bash or powershell command passes two checks after the regex matches:
 
 Neither a regex nor a `tools` name admits a `kind:"code"` call, an opaque call, a target holding a glob metacharacter
 (a `glob` listing included), a target in a registered internal URL scheme (`ssh://`, `vault://`; an omp `xd://` device
-URL only outside `read` and `write`), or a `read` of a relative path that does not exist. Both are also suspended while
+URL only outside `read` and `write`), a `read` of a relative path that does not exist, or a `bash` or `powershell` call
+whose `command` is present but not a string. Both are also suspended while
 `policyDegraded` holds (ADR-0010). The ADR-0008 amendments list the refused options and the operand grading rules.
 
 ## Three consequences the probe encodes

@@ -50,6 +50,9 @@ export function rebuiltForms(abs: string): string[] {
  *  character, so only `/` separates components; win32 treats both. */
 const SPLIT_PATH_SEPS = process.platform === "win32" ? /[\\/]+/ : /\/+/;
 
+/** Linux's `PATH_MAX`. A longer spelling is content, not a path, so `kernelWalk` leaves it unwalked and fails to no form. */
+export const MAX_WALKED_PATH_LENGTH = 4096;
+
 /** Symlink-expansion budget for kernelWalk: a chain deeper than this is unresolvable, not walked. */
 const SYMLINK_HOP_BUDGET = 8;
 
@@ -69,7 +72,7 @@ const SYMLINK_HOP_BUDGET = 8;
  *  (kernelUnresolved). Expands `~` as `expandTilde` does and caps length so a content-sized argument is not
  *  walked as a path. */
 export function kernelWalk(rawPath: string, cwd: string): { resolved: string | null; unresolved: boolean } {
-	if (!rawPath || rawPath.length > 4096) return { resolved: null, unresolved: false };
+	if (!rawPath || rawPath.length > MAX_WALKED_PATH_LENGTH) return { resolved: null, unresolved: false };
 	const expanded = expandTilde(rawPath);
 	if (!expanded.includes("..")) {
 		try {
@@ -84,9 +87,7 @@ export function kernelWalk(rawPath: string, cwd: string): { resolved: string | n
 	let resolved = root;
 	const parts = tail.split(SPLIT_PATH_SEPS);
 	let hops = 0;
-	while (parts.length > 0) {
-		const part = parts.shift();
-		if (part === undefined) break;
+	for (let part = parts.shift(); part !== undefined; part = parts.shift()) {
 		if (part === "" || part === ".") continue;
 		if (part === "..") {
 			resolved = path.dirname(resolved);

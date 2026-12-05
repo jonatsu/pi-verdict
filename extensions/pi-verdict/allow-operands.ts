@@ -144,9 +144,7 @@ function walksDirectories(words: readonly string[], at: number): boolean {
  *  it: an operand may be written (`cp x ~/.ssh/a.pub`). The floor is always on here, even with
  *  `builtinDenyFloor` off: a refused admission only reaches the classifier. */
 function readsAsAllowed(target: string, commandCwd: string): boolean {
-	return (
-		classifyPath(target, commandCwd, /* isWrite */ false, /* floorOn */ true).verdict === "allow" && !hitsS0AsWrite(target, commandCwd)
-	);
+	return classifyPath(target, commandCwd, { access: "read", floorOn: true }).verdict === "allow" && !hitsS0AsWrite(target, commandCwd);
 }
 
 /**

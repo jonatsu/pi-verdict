@@ -74,7 +74,7 @@ function markReparsers(words: string[]): void {
 
 /** env options that take the next word as their argument (GNU coreutils and uutils). */
 const ENV_SHORT_WITH_ARG = "uCaf";
-const ENV_LONG_WITH_ARG = ["unset", "chdir", "argv0", "file"];
+const ENV_LONG_WITH_ARG: readonly string[] = ["unset", "chdir", "argv0", "file"];
 
 /** Whether env's options, scanned left to right as env parses them, include a split-string form
  *  (`-S`, a bundle reaching `S`, `-S…`, `--split-string[=…]` or a prefix of it). An option that
@@ -300,7 +300,7 @@ const GH_TEXT_OPTIONS: TextOptions = { long: ["--body", "--title"], short: "bt" 
 /** Programs that only search text: their pattern is never run. */
 const SEARCH_PROGRAMS: ReadonlySet<string> = new Set(["grep", "egrep", "fgrep", "rg", "ag"]);
 /** Options with which a search program runs another program, so none of its words is inert. */
-const SEARCH_RUNS_PROGRAM = ["--pre", "--hostname-bin", "--pager"];
+const SEARCH_RUNS_PROGRAM: readonly string[] = ["--pre", "--hostname-bin", "--pager"];
 
 /** Mark the values of `options` among `seg[from…]`, up to a `--`, as inert. Returns whether a
  *  pattern option was found. */

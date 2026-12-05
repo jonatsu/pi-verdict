@@ -15,6 +15,7 @@ import { refreshStatus } from "./ui/status.ts";
 
 export { type AdjudicateEnv, adjudicate, resolveAskWithoutHuman, type Verdict, type VerdictSource } from "./adjudicate.ts";
 export { resolveAgentDir } from "./agent-dir.ts";
+export { allowAdmits } from "./allow-guard.ts";
 export { AuditLog, type AuditRecord, type FallbackAudit, type RuleVerdictRecord } from "./audit.ts";
 export { budgetedTimeoutMs } from "./classifier.ts";
 export type { GateClock } from "./clock.ts";
@@ -33,7 +34,7 @@ export { declineDetail } from "./present.ts";
 export { mentionsSpelling, type RedactionPlatform, type RedactorFn, redactorFor } from "./redaction.ts";
 export type { AutoModeDeps } from "./runtime.ts";
 export { buildProtectedSet, isProtectedReadPath, isProtectedWritePath } from "./self-protection.ts";
-export { allowAdmits, BASH_MAX_MATCH_LEN, gitPushForce, isForceFlag } from "./shell.ts";
+export { BASH_MAX_MATCH_LEN, gitPushForce, isForceFlag } from "./shell.ts";
 export { shellWords } from "./shell-words.ts";
 export { type RulesLoadReport, SessionState } from "./state.ts";
 export { subagentIdentity } from "./subagent.ts";

@@ -52,7 +52,13 @@ export function resolveCommandCwd(
 }
 
 /** Returns a command tool's command line as text; a missing command is the empty string. A non-string
- *  command is coerced to text so it is still graded, which fails toward over-grading. */
+ *  command is coerced to text so the floor and the deny rules still grade it, which fails toward over-grading. */
 export function commandText(input: Readonly<Record<string, unknown>>): string {
 	return String(input.command ?? "");
+}
+
+/** False for a command tool whose `command` is present but not a string. The host will not run the coerced text
+ *  that `commandText` shows, so no user allow may vouch for the call: it reaches the classifier (fails closed). */
+export function commandIsText(toolName: string, input: Readonly<Record<string, unknown>>): boolean {
+	return !isCommandTool(toolName) || input.command === undefined || typeof input.command === "string";
 }

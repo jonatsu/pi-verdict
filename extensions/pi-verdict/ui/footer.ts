@@ -1,4 +1,5 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
+import type { UserRules } from "../config.ts";
 
 // ============================================================================
 // Footer status
@@ -39,7 +40,7 @@ const NF_ASK = "\uF128"; // ask count
 const NF_BAN = "\uF05E"; // deny count
 const NF_INFO = "\uF05A"; // info block
 
-export function renderFooter(info: FooterInfo, theme: FooterTheme, style: "full" | "compact"): string {
+export function renderFooter(info: FooterInfo, theme: FooterTheme, style: Exclude<UserRules["footer"], "off">): string {
 	const { classifier, fallback } = info;
 	const modelLabel =
 		classifier.state === "none" || classifier.id === null

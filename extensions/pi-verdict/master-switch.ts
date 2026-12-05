@@ -53,7 +53,7 @@ export function registerMasterSwitch(rt: GateRuntime): void {
 	const { pi } = rt;
 	const toggleKey = rt.state.userRules.toggleShortcut;
 	if (toggleKey) {
-		// Safe: KeyId is pi's compile-time union of key strings, and the config loader validated the key's shape.
+		// Safe: KeyId is pi's compile-time union of key strings, and `resolveToggleShortcut` validated the key's shape.
 		type PiShortcutKey = Parameters<ExtensionAPI["registerShortcut"]>[0];
 		pi.registerShortcut(toggleKey as PiShortcutKey, {
 			description: "Toggle Auto Mode (pi-verdict)",

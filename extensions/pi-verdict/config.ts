@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { findProjectConfig, userConfigPath } from "./agent-dir.ts";
 import { type CommandRuleSet, loadCommandRules, NO_COMMAND_RULES } from "./command-rules.ts";
 import { type FloorOverrides, NO_OVERRIDES, parseFloorOverrides } from "./floor-overrides.ts";
+import { DEFAULT_TOGGLE_SHORTCUT, resolveToggleShortcut } from "./toggle-shortcut.ts";
 import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "./trust.ts";
 import { errorMessage, isRecord, readJsonObject } from "./untyped.ts";
 
@@ -16,54 +17,6 @@ import { errorMessage, isRecord, readJsonObject } from "./untyped.ts";
 // Priority: built-in deny floor, user deny, user allow, then the gray zone; the floor is on unless
 // `builtinDenyFloor` is false. A malformed entry is skipped and reported, never fatal; changes take effect next session.
 // ============================================================================
-
-// ============================================================================
-// Master toggle shortcut
-//
-// Same effect as the /automode command, with no confirmation dialog and no write back to the config (a write
-// would blur the "edited by the user only" boundary). The footer is the only feedback; there is no notification.
-// Default `ctrl+shift+a`: two modifiers make an accidental press unlikely, and `super` is avoided because it
-// needs the Kitty keyboard protocol. null or an empty string disables the shortcut.
-// ============================================================================
-
-/** Default toggle shortcut: free in the main editor context, memorable meaning (A for Auto), hard to trigger accidentally. */
-const DEFAULT_TOGGLE_SHORTCUT = "ctrl+shift+a";
-
-/** Key-name list (function and special keys; aligned with pi keybindings docs). */
-const KEY_NAME_ALT =
-	"f(?:[1-9]|1[0-2])|escape|esc|enter|return|tab|space|backspace|delete|insert|clear|home|end|pageup|pagedown|up|down|left|right";
-const KEY_PRINTABLE = "[a-z0-9]|[-=`\\[\\];',./!@#$%^&*()_+|~{}:<>?]";
-/**
- * Key-combination format validation: at least one modifier + any key, or a bare function/special key—
- * bare printable characters (e.g. “a”) are rejected because they hijack normal text input. The list is aligned with pi keybindings docs;
- * under the zero-dependency constraint, do not import pi's internal validation API; pi provides a fallback: conflicts with built-in keys are automatically skipped and reported.
- */
-const KEY_COMBO_RE = new RegExp(`^(?:(?:ctrl|shift|alt|super)\\+)+(?:${KEY_NAME_ALT}|${KEY_PRINTABLE})$|^(?:${KEY_NAME_ALT})$`, "i");
-
-/**
- * Parse toggleShortcut config: missing → default key; null/blank/wrong type → disabled;
- * invalid format → disabled + warning message (emitted via ctx at session_start, matching the skipped-regex pattern;
- * config errors do not fail silently, but also do not prevent the rest of the extension from working).
- */
-function resolveToggleShortcut(raw: unknown): { key: string | null; warning: string | null } {
-	if (raw === undefined) return { key: DEFAULT_TOGGLE_SHORTCUT, warning: null };
-	if (raw === null) return { key: null, warning: null };
-	if (typeof raw !== "string") {
-		return {
-			key: null,
-			warning: `toggleShortcut must be a pi key combo string (e.g. "${DEFAULT_TOGGLE_SHORTCUT}"), or null/empty to disable — got ${JSON.stringify(raw)}`,
-		};
-	}
-	const s = raw.trim();
-	if (!s) return { key: null, warning: null };
-	if (!KEY_COMBO_RE.test(s)) {
-		return {
-			key: null,
-			warning: `toggleShortcut "${raw}" is not a valid pi key combo (modifier+key, e.g. "${DEFAULT_TOGGLE_SHORTCUT}") — shortcut not registered; fix config/pi-verdict.json`,
-		};
-	}
-	return { key: s, warning: null };
-}
 
 export interface UserRules {
 	allow: RegExp[];
@@ -135,36 +88,51 @@ export interface UserRules {
  * retain/learn/memory_edit/manage_skill (persist content into future prompts),
  * eval/github/debug/ida/security_scan/ast_edit (execute code or mutate state).
  */
-const DEFAULT_ALLOWED_TOOLS = ["ask", "todo", "wait", "yield", "think", "checkpoint", "rewind", "recall", "reflect"];
-
-/** Side-effecting tools whose starter-template exclusion (above) is a silent default, not a
- *  stated warning: a user who lists one of these in `tools` gets a one-time
- *  session_start warning instead of a quiet classifier bypass for persistent-memory writes. */
-export const SIDE_EFFECTING_TOOL_NAMES: ReadonlySet<string> = new Set(["learn", "memory_edit", "retain"]);
-
-/** Session-start coverage report signal fields, kept in lockstep with the
- *  adapter's own mutation triggers — `toolAccess`'s `readStringField`/`readStringArrayField`
- *  calls read `path`, `_path`, `paths`, `input`, `_input`, `code`, `command`; `content` is an
- *  additional signal — omp's own `write = {path, content?}` — not itself extracted as a target).
- *  A schema exposing none of these will stay gray/classifier-only forever; one exposing a
- *  matching field name under an unrecognized JSON-Schema type is a field the adapter cannot
- *  read (it silently treats the field as absent). */
-export const COVERAGE_SIGNAL_FIELDS = ["path", "_path", "paths", "input", "_input", "code", "command", "content"] as const;
-/** Expected top-level JSON-Schema `type` keyword per signal field — `paths` is the only array. */
-export const COVERAGE_SIGNAL_FIELD_TYPE: Record<(typeof COVERAGE_SIGNAL_FIELDS)[number], string> = {
-	path: "string",
-	_path: "string",
-	paths: "array",
-	input: "string",
-	_input: "string",
-	code: "string",
-	command: "string",
-	content: "string",
-};
+const DEFAULT_ALLOWED_TOOLS: readonly string[] = ["ask", "todo", "wait", "yield", "think", "checkpoint", "rewind", "recall", "reflect"];
 
 /** The template's `_hint` text: a one-paragraph reference for the user editing the file. */
-const CONFIG_HINT =
-	'pi-verdict user rules — full reference: https://github.com/jonatsu/pi-verdict/blob/main/docs/configuration.md. deny beats allow. denyPaths: protected paths, any touch asks for your confirmation (non-interactive degrades to deny); the pre-filled starter list is your declaration, edit or empty freely. builtinDenyFloor=false disables the built-in danger floor and the code-loading ask (writes where omp or pi loads code in later sessions ask for your confirmation) at your own risk. floorOverrides switches off ("off") or softens to a confirmation ("ask") one built-in floor rule by its id, optionally only under listed paths, e.g. {"S0:pem": {"action": "ask", "paths": ["~/src/project/test-keys"]}}; the rule ids are listed in the reference, and a project config cannot set it. commandRules: cc-safety-net rulebook rules matched on a command\'s words, with "action" "deny" (default) or "ask", e.g. {"name": "no-bulk-add", "command": "git", "subcommand": "add", "block_args": ["-A", "."], "reason": "Name the paths."}; an allow rule never overrides them. commandRuleFiles names rulebook.json files in <agentDir>/config/pi-verdict-rules/; check their fixtures with bun run rules-verify. gateOmpDir (default false; the self-protection layer over the gate\'s own files stays on regardless): true makes any read/write touching a .omp directory ask for your confirmation (non-interactive degrades to deny); false disables it; also togglable via /verdict. tools (the legacy key ignoreTools is accepted as a deprecated alias): exact names of non-path, non-command tools (e.g. todo, ask) that skip the classifier and are allowed directly; the pre-filled starter list holds only tools without side effects of their own, edit or empty freely. classifierModel pins the classifier (provider/id, e.g. zai/glm-5.3-flash; empty = session model). classifierFallbackModel (optional) adds a second-layer classifier consulted only when the first layer fails closed or, with the jev classifier, reports a confidence below classifierMinConfidence (0-100; null = off); mode enforce (default) lets the second layer adjudicate, shadow only records its opinion while the human decides. toggleShortcut sets the master-switch toggle key (null or empty disables). Changes apply to new sessions. autoDeny=false turns every auto-review deny (danger floor, deny rules, classifier) into a confirmation prompt; non-interactive sessions still deny. rules: free-text rules for the classifier (e.g. "npm install is expected in this repo"); they take precedence over its default criteria. explainGateModel (provider/id[:thinking]; empty = session model) and explainGatePrompt (empty = built-in default) configure the EXPLAIN-GATE role behind the Explain option of the confirmation dialog; it is never offered for protected-path or .omp asks. subagentGate (omp only: normal default / off / auto; off makes the gate inert in subagents) routes asks raised inside subagents to the root UI (normal) or straight to the second model (auto); unanswered within subagentAskTimeoutMs (default 60000) an ask is resolved by classifierFallbackModel, and only its explicit allow permits the call — set omp\'s extensionHandlers.toolCallTimeoutMs to at least subagentAskTimeoutMs + 60000. footer: "full" (Nerd Font powerline blocks, default) | "compact" (plain text) | "off" (no footer status).';
+const CONFIG_HINT = [
+	"pi-verdict user rules — full reference: https://github.com/jonatsu/pi-verdict/blob/main/docs/configuration.md.",
+	"deny beats allow.",
+	"denyPaths: protected paths, any touch asks for your confirmation (non-interactive degrades to deny); the pre-filled",
+	"starter list is your declaration, edit or empty freely.",
+	"builtinDenyFloor=false disables the built-in danger floor and the code-loading ask (writes where omp or pi loads code",
+	"in later sessions ask for your confirmation) at your own risk.",
+	'floorOverrides switches off ("off") or softens to a confirmation ("ask") one built-in floor rule by its id, optionally',
+	"only under listed paths, e.g.",
+	'{"S0:pem": {"action": "ask", "paths": ["~/src/project/test-keys"]}}; the rule ids are listed in the reference, and a',
+	"project config cannot set it.",
+	'commandRules: cc-safety-net rulebook rules matched on a command\'s words, with "action" "deny" (default) or "ask", e.g.',
+	'{"name": "no-bulk-add", "command": "git", "subcommand": "add", "block_args": ["-A", "."], "reason": "Name the',
+	'paths."}; an allow rule never overrides them.',
+	"commandRuleFiles names rulebook.json files in <agentDir>/config/pi-verdict-rules/; check their fixtures with bun run",
+	"rules-verify.",
+	"gateOmpDir (default false; the self-protection layer over the gate's own files stays on regardless): true makes any",
+	"read/write touching a .omp directory ask for your confirmation (non-interactive degrades to deny); false disables it;",
+	"also togglable via /verdict.",
+	"tools (the legacy key ignoreTools is accepted as a deprecated alias): exact names of non-path, non-command tools (e.g.",
+	"todo, ask) that skip the classifier and are allowed directly; the pre-filled starter list holds only tools without",
+	"side effects of their own, edit or empty freely.",
+	"classifierModel pins the classifier (provider/id, e.g.",
+	"zai/glm-5.3-flash; empty = session model).",
+	"classifierFallbackModel (optional) adds a second-layer classifier consulted only when the first layer fails closed or,",
+	"with the jev classifier, reports a confidence below classifierMinConfidence (0-100; null = off); mode enforce",
+	"(default) lets the second layer adjudicate, shadow only records its opinion while the human decides.",
+	"toggleShortcut sets the master-switch toggle key (null or empty disables).",
+	"Changes apply to new sessions.",
+	"autoDeny=false turns every auto-review deny (danger floor, deny rules, classifier) into a confirmation prompt;",
+	"non-interactive sessions still deny.",
+	"rules: free-text rules for the classifier (e.g.",
+	'"npm install is expected in this repo"); they take precedence over its default criteria.',
+	"explainGateModel (provider/id[:thinking]; empty = session model) and explainGatePrompt (empty = built-in default)",
+	"configure the EXPLAIN-GATE role behind the Explain option of the confirmation dialog; it is never offered for",
+	"protected-path or .omp asks.",
+	"subagentGate (omp only: normal default / off / auto; off makes the gate inert in subagents) routes asks raised inside",
+	"subagents to the root UI (normal) or straight to the second model (auto); unanswered within subagentAskTimeoutMs",
+	"(default 60000) an ask is resolved by classifierFallbackModel, and only its explicit allow permits the call — set",
+	"omp's extensionHandlers.toolCallTimeoutMs to at least subagentAskTimeoutMs + 60000.",
+	'footer: "full" (Nerd Font powerline blocks, default) | "compact" (plain text) | "off" (no footer status).',
+].join(" ");
 
 /** The `subagentAskTimeoutMs` default and the value a project may only raise from. */
 const DEFAULT_SUBAGENT_ASK_TIMEOUT_MS = 60_000;

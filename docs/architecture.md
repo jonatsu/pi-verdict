@@ -138,7 +138,7 @@ the user's policy loaded in full. The floor's allow is also turned gray for thos
 silent allow.
 
 A user `allow` regex admits a bash or powershell command only after two checks that run once the regex matches.
-`allowAdmits` (`shell.ts`) checks the shape, and `allowOperandsAdmit` (`allow-operands.ts`) checks what the operands
+`allowAdmits` (`allow-guard.ts`) checks the shape, and `allowOperandsAdmit` (`allow-operands.ts`) checks what the operands
 touch. `git-reach.ts` adds the checks that keep an allowed `git` call inside the project. A refusal only sends the
 call on to the classifier. [layers.md](layers.md#layer-6-allow-admission) states what admission requires, and
 [ADR-0008](adr/0008-simple-command-allow.md) and its amendments hold the option and operand lists.
@@ -223,7 +223,8 @@ flowchart BT
   subgraph knowledge [path, command and policy knowledge]
     shellscan[shell-scan: the single-pass shell tokenizer]
     shellwords[shell-words: command segments, git and sh -c invocations]
-    shell[shell: danger rules, allow shape]
+    shell[shell: danger rules]
+    pycells[py-cells: the shell lines of a Python eval cell]
     paths[paths: canonical forms, containment]
     agentdir[agent-dir: install anchor, paths of the gate's own files]
     untyped[untyped: error message, plain-object check, JSON-object reading]
@@ -231,6 +232,7 @@ flowchart BT
     globmatch[glob-match: one-segment glob matcher, linear time]
     overrides[floor-overrides: per-rule floor overrides and their scope]
     commandrules[command-rules: rulebook loader and word matcher]
+    toggleshortcut[toggle-shortcut: validation of the toggle key]
     config[config + trust: user policy, project trust]
     floorroots[floor-roots: XDG config roots and temp bases the floor anchors to, with test seams]
     floor[floor: path sensitivity S0-S5]
@@ -248,6 +250,7 @@ flowchart BT
     codeload[code-loading]
     redaction[redaction]
     gitreach[git-reach: whether an allowed git call stays in the project]
+    allowguard[allow-guard: which commands a user allow may admit]
     allowops[allow-operands: what a user allow may admit]
     deletes[delete-grade: recursive deletes graded by target]
     secretreaders[secret-readers: the operands each reading command reads as files]
@@ -300,8 +303,9 @@ bases) live in `floor-roots`, the one place tests swap them. `target-grade` sits
 target takes: an omp `xd://` device URL is graded by its device, any other target by `floor`, and it also names the host
 kind. Every notification goes through `notify`, which adds the `🛡️` prefix, so no call reaches `ui.notify` directly.
 
-`config` sits in the bottom group because `tool-coverage` reads its tool-name lists from it, lists that belong with the
-tool-access adapter itself.
+`toggle-shortcut` validates the `toggleShortcut` value and names its default. It sits below `config`, which applies it
+while loading, so `master-switch` registers the key without `config` importing a module above it. `allow-guard` reads
+the floor's recursive-delete tripwire from `shell`, so it sits above it; `shell` keeps the floor alone.
 
 `jev-adapter.ts` sits beside the gate as a second extension: it registers the jev classifier backend (ADR-0003),
 and the gate imports only helpers from it. The host loads every file directly in `extensions/` as an extension, so the

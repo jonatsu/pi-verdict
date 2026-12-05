@@ -34,7 +34,7 @@ const INTERIOR_PARENT = /(?:^|\/)(?!\.\.(?:\/|$))[^/]+\/\.\.(?:\/|$)/;
 const SOLE_LEADING_RM = /^\s*rm\s[^;&|\n`$<>()]*(?:&&|\|\||;|$)/;
 /** Matches a `cd` target that bash looks up in `CDPATH` first: any not starting with `/`, `~`, or a `.` or `..` component. */
 const CDPATH_SEARCHED = /^(?!\/|~|\.\.?(?:\/|$))/;
-const SYSTEM_DIRECTORIES = ["/System", "/Library"];
+const SYSTEM_DIRECTORIES: readonly string[] = ["/System", "/Library"];
 
 const REASONS = {
 	"rm-root": "recursive delete of the root, a top-level or system directory, or the home directory",

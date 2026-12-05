@@ -5,7 +5,7 @@ import { codeText, toolAccess } from "./access.ts";
 import { agentDirPath } from "./agent-dir.ts";
 import { commandText, isCommandTool } from "./command-call.ts";
 import { callPathCandidates, denyPathForms, expandPathSpelling } from "./deny-paths.ts";
-import { baseForms, fold, rebuiltForms } from "./paths.ts";
+import { baseForms, fold, MAX_WALKED_PATH_LENGTH, rebuiltForms } from "./paths.ts";
 
 // ============================================================================
 // Code-loading ask (ADR-0011): a write where omp or pi loads code at the start of a
@@ -109,9 +109,6 @@ const HOME: LocationTable = { ...CWD, launchers: LSP_DAP, launcherKind: "home-di
 const CWD_LAUNCHER_WORD = /(?<![\w./\\-])\.?(?:mcp\.json|(?:lsp|dap)\.(?:json|ya?ml))(?![\w.\\/-])/;
 
 const PARENT: CodeLoadKind = "directory holding code-loading locations";
-
-/** Linux's `PATH_MAX`; `kernelWalk` stops at the same length. */
-const MAX_REBUILT_PATH = 4096;
 
 /** The class of `rel` (the segments below a root) in `table`: a listed directory or anything
  *  beneath it, or a listed file directly in the root. */
@@ -308,7 +305,7 @@ export function hitCodeLoadPath(
 		if (!candidate) continue;
 		const resolved = path.resolve(cwd, expandPathSpelling(candidate));
 		// The rebuild walks one syscall per ancestor; a path past the kernel's limit cannot be opened.
-		const rebuilt = resolved.length <= MAX_REBUILT_PATH ? rebuiltForms(resolved) : [];
+		const rebuilt = resolved.length <= MAX_WALKED_PATH_LENGTH ? rebuiltForms(resolved) : [];
 		const forms = new Set([...denyPathForms(candidate, cwd), ...rebuilt]);
 		for (const form of forms) {
 			// A scope tool names the entry it would edit, which says more than the directory holding it.

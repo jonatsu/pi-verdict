@@ -1,5 +1,5 @@
 import { isOmpHost } from "../jev-adapter.ts";
-import { classifyPath } from "./floor.ts";
+import { classifyPath, type PathGradeOptions } from "./floor.ts";
 import { type FloorOverrides, NO_OVERRIDES } from "./floor-overrides.ts";
 import type { RuleResult } from "./shell.ts";
 
@@ -40,29 +40,23 @@ export function isDeviceUrl(target: string): boolean {
  *  that runs host code directly, a URL the host rejects, or a name outside `PLAIN_DEVICE_NAME` (which
  *  URL parsing may rewrite into an excluded device) stays gray for the classifier
  *  (research/2026-10-25-xd-device-dispatch.md, ADR-0009). */
-function classifyDeviceUrl(rawPath: string, isWrite: boolean): RuleResult {
+function classifyDeviceUrl(rawPath: string, access: PathGradeOptions["access"]): RuleResult {
 	const gray: RuleResult = { verdict: "gray", reason: "host tool device URL, not a file path" };
 	const target = DEVICE_TARGET.exec(rawPath);
 	if (target === null) return gray;
 	const [, name, topic] = target;
-	if (isWrite && (topic !== undefined || !PLAIN_DEVICE_NAME.test(name) || UNDISPATCHED_DEVICES.has(name.toLowerCase()))) return gray;
+	if (access === "write" && (topic !== undefined || !PLAIN_DEVICE_NAME.test(name) || UNDISPATCHED_DEVICES.has(name.toLowerCase())))
+		return gray;
 	return { verdict: "allow", rule: "device" };
 }
 
 /** Grades one target: an `xd://` URL on omp by its device, everything else by its path. Off omp an `xd://`
  *  target is a relative path to pi, so its path grade stands, but its allow turns gray: a missed omp
  *  detection must not turn a device write into a silent in-project allow. */
-function gradeTarget(
-	rawPath: string,
-	cwd: string,
-	isWrite: boolean,
-	floorOn: boolean,
-	host: HostKind,
-	overrides: FloorOverrides,
-): RuleResult {
-	if (!isDeviceUrl(rawPath)) return classifyPath(rawPath, cwd, isWrite, floorOn, overrides);
-	if (host === "omp") return classifyDeviceUrl(rawPath, isWrite);
-	const grade = classifyPath(rawPath, cwd, isWrite, floorOn, overrides);
+function gradeTarget(rawPath: string, cwd: string, how: PathGradeOptions, host: HostKind): RuleResult {
+	if (!isDeviceUrl(rawPath)) return classifyPath(rawPath, cwd, how);
+	if (host === "omp") return classifyDeviceUrl(rawPath, how.access);
+	const grade = classifyPath(rawPath, cwd, how);
 	return grade.verdict === "allow" ? { verdict: "gray", reason: "xd:// target outside omp, not graded as a project path" } : grade;
 }
 
@@ -79,7 +73,7 @@ export function classifyWrites(
 	host: HostKind,
 	overrides: FloorOverrides = NO_OVERRIDES,
 ): RuleResult {
-	const results = targets.map((t) => gradeTarget(t, cwd, true, floorOn, host, overrides));
+	const results = targets.map((t) => gradeTarget(t, cwd, { access: "write", floorOn, overrides }, host));
 	const deny = results.find((r) => r.verdict === "deny");
 	if (deny) return deny;
 	if (results.every((r) => r.verdict === "allow"))
@@ -99,7 +93,7 @@ export function classifyReads(
 	overrides: FloorOverrides = NO_OVERRIDES,
 ): RuleResult {
 	if (targets.length === 0) return { verdict: "allow", rule: "path-read" };
-	const results = targets.map((t) => gradeTarget(t, cwd, false, floorOn, host, overrides));
+	const results = targets.map((t) => gradeTarget(t, cwd, { access: "read", floorOn, overrides }, host));
 	const deny = results.find((r) => r.verdict === "deny");
 	if (deny) return deny;
 	const gray = results.find((r) => r.verdict === "gray");

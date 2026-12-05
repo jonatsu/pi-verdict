@@ -1,10 +1,34 @@
 import { MUTATING_TOOL_NAMES, OBSERVING_TOOL_NAMES } from "./access.ts";
 import { isCommandTool } from "./command-call.ts";
-import { COVERAGE_SIGNAL_FIELD_TYPE, COVERAGE_SIGNAL_FIELDS, SIDE_EFFECTING_TOOL_NAMES } from "./config.ts";
 
 // ============================================================================
 // Tool coverage: session-start checks of the host's tools against what the adapter models
 // ============================================================================
+
+/** Side-effecting tools that the starter `tools` list (`DEFAULT_ALLOWED_TOOLS` in `config.ts`) leaves out by default
+ *  without saying why. A user who lists one in `tools` gets a one-time session_start warning, not a quiet classifier
+ *  bypass for persistent-memory writes. */
+const SIDE_EFFECTING_TOOL_NAMES: ReadonlySet<string> = new Set(["learn", "memory_edit", "retain"]);
+
+/** Session-start coverage report signal fields, kept in lockstep with the
+ *  adapter's own mutation triggers — `toolAccess`'s `readStringField`/`readStringArrayField`
+ *  calls read `path`, `_path`, `paths`, `input`, `_input`, `code`, `command`; `content` is an
+ *  additional signal — omp's own `write = {path, content?}` — not itself extracted as a target).
+ *  A schema exposing none of these will stay gray/classifier-only forever; one exposing a
+ *  matching field name under an unrecognized JSON-Schema type is a field the adapter cannot
+ *  read (it silently treats the field as absent). */
+const COVERAGE_SIGNAL_FIELDS = ["path", "_path", "paths", "input", "_input", "code", "command", "content"] as const;
+/** Expected top-level JSON-Schema `type` keyword per signal field — `paths` is the only array. */
+const COVERAGE_SIGNAL_FIELD_TYPE: Readonly<Record<(typeof COVERAGE_SIGNAL_FIELDS)[number], string>> = {
+	path: "string",
+	_path: "string",
+	paths: "array",
+	input: "string",
+	_input: "string",
+	code: "string",
+	command: "string",
+	content: "string",
+};
 
 /** Minimal local shape of what the coverage report needs from a host tool (zero-dependency
  *  constraint: not imported) — `ToolInfo.parameters` is a TypeBox `TSchema`, whose

@@ -29,6 +29,27 @@ describe("simple-command allow guard (ADR-0008)", () => {
 		expect(h.calls.length).toBe(0);
 	};
 
+	test("a command that is not a string is not rule-allowed, though its coerced text matches an allow", async () => {
+		// `String(["ls", "-la"])` is "ls,-la", which `^ls\\b` matches; the host would not run that text.
+		for (const [allow, command] of [
+			["^ls\\b", ["ls", "-la"]],
+			["^ls$", ["ls"]],
+			["^5$", 5],
+			["^true$", true],
+		] as const) {
+			const h = session({ allow: [allow] });
+			h.responses = [{ text: "<verdict>allow</verdict> ok" }];
+			expect(await toolCall(h, "bash", { command }), JSON.stringify(command)).toBeUndefined();
+			expect(h.calls.length, JSON.stringify(command)).toBe(1);
+		}
+	});
+	test("a non-string command is still graded by the deny rules", async () => {
+		const h = session({ deny: ["^rm"] });
+		const r = await toolCall(h, "bash", { command: ["rm", "x"] });
+		expect(r?.block).toBe(true);
+		expect(h.calls.length).toBe(0);
+	});
+
 	test("a plain simple command is still rule-allowed", async () => {
 		await staysAllowed(["^ls\\b"], "ls -la");
 		await staysAllowed(["^pwd$"], "pwd");
