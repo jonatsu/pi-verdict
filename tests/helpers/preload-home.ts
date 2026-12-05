@@ -21,7 +21,11 @@ const os = require("node:os") as typeof import("node:os");
 const scratch = path.join(import.meta.dir, "..", "..", ".scratch");
 fs.mkdirSync(scratch, { recursive: true });
 const home = fs.mkdtempSync(path.join(scratch, "test-home-"));
-const remove = () => fs.rmSync(home, { recursive: true, force: true });
+const remove = () => {
+	fs.rmSync(home, { recursive: true, force: true });
+	// `.scratch/` is ephemeral, so the run takes the folder with it unless something else lives there.
+	if (fs.readdirSync(scratch).length === 0) fs.rmdirSync(scratch);
+};
 
 const tmp = fs.realpathSync(os.tmpdir());
 if (fs.realpathSync(home).startsWith(tmp + path.sep)) {
