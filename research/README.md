@@ -29,6 +29,10 @@ These are dated records, not documentation of current behavior. Each note descri
 
 - `rule-layer-security-audit.md`: the eight bypasses found in the early rule layer and why the built-in allowlist was dropped. Cited by `AGENTS.md`, `docs/configuration.md`, `TODO.md` and the README.
 
+## Tests
+
+- `2026-12-05-test-suite-audit.md`: each test group judged against the testing bar, backed by a mutation run over 12 gate modules, with the home-directory and timer findings and a proposed split. Cited by `TODO.md`.
+
 ## Simulations
 
 These need the original author's private data and cannot be re-run from this repository.
