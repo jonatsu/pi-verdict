@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-05
+
 ### Added
 
 - The rich ask dialog is back on both pi and omp 19, with no host UI import (omp refuses `@earendil-works/pi-tui`). `confirmAsk` (`ui/dialog.ts`) opens it through `ui.custom` as a plain object with `render(width)`, `handleInput(data)` and `invalidate()`, which pi's `Component` and omp 19's `ExtensionRows` both accept. It offers Yes, No, "No, with explanation…" (your text reaches the agent through `declineDetail` in the block reason) and "Explain…" (the EXPLAIN-GATE call; display-only, never offered for a protected-path ask, ADR-0002), and shows the code view, the jev bars with the confidence tick and the EXPLAIN-GATE answer. Key bindings come from the `keybindings` argument of the `ui.custom` factory, in pi's shape (`matches`, `getKeys`) and in omp 19's (`matchesId`, `keysFor`); Enter, Escape, the arrow keys, `k` and `j` always work. Click mapping stays pi-only, because omp's UI host exposes no layout; clicks do nothing there. `docs/host-contract.md` ("Ask dialogs") records what the dialog relies on in each host.

@@ -1,6 +1,6 @@
 {
 	"name": "@jonatsu/pi-verdict",
-	"version": "0.30.0",
+	"version": "0.31.0",
 	"description": "Permission gate for the pi and oh-my-pi coding agents. Rules and a model classifier decide whether each tool call is allowed, denied or put to you. Errors and timeouts deny. A gate, not a sandbox.",
 	"author": "jonatsu",
 	"type": "module",
