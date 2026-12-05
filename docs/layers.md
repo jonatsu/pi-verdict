@@ -62,7 +62,7 @@ misdetected as pi never allows a device write silently ([research/2026-10-25-xd-
 
 ## Layer 0: the protected set
 
-Self-protection denies these accesses. No user rule lifts them.
+Self-protection is always active, and it denies these accesses. No user rule, `builtinDenyFloor: false` or `autoDeny: false` lifts them.
 
 - Writes to the gate's config, the trust store, and the command-rule directory `config/pi-verdict-rules/`.
 - Writes to the installed copy. What counts as the copy depends on the install form:
@@ -107,6 +107,26 @@ The grades in the table are the floor's own. Layers 2 to 7 and the four target s
 [What no layer decides](#what-no-layer-decides) can still change the outcome. A write whose kernel target is unknowable
 (a symlink loop or an unreadable link target) denies as `unresolved-symlink`, and no override lifts it.
 
+On macOS, the per-user temp tree under `/var/folders/...` is exempt from S1 system-path treatment. Reads there do not go gray, and S1 does not deny writes there.
+
+### Credential files (S0)
+
+The S0 tier denies reads and writes of credential files. It covers three groups:
+
+- the credential homes (`~/.ssh`, `~/.aws`, `~/.gnupg` and the others that [`floorOverrides`](configuration.md#flooroverrides) lists as `S0:<entry>` ids);
+- `.env` files and private SSH key names;
+- key, key-store and vault files by extension (`.pem`, `.key`, `.p12`, `.pfx`, `.jks`, `.keystore`, `.kdbx`, `.ovpn`, `.ppk`), in every directory, `node_modules` included.
+
+Some names are no secret and pass:
+
+- a project's `.env.dist`, and any `.env*` name ending in `.example`, `.sample` or `.template`;
+- a source or documentation file named for credentials, such as `src/credentials.ts` or `credentials.md`, while a file under a `credentials/` directory still counts;
+- a `.pub` public key, and a read of a `.pub` file inside a credential home.
+
+Each form of the target is tested on its own, so a symlink with such a name whose real path is a secret still denies.
+
+A write that creates a new key file reaches the classifier instead of a deny, because generating a test key is ordinary work. A key file here has one of the key extensions above or a private key name, and lies outside a credential home. A file counts as new only when no form of it exists, a dangling symlink included. Overwriting a key file stays a deny. A private-key block in the written content, a command or an eval cell is replaced by a marker before any model sees it (ADR-0013).
+
 ### Recursive deletes
 
 A recursive `rm` in a bash command (`-r`, `-R`, a bundle such as `-rf`, or `--recursive` abbreviated as far as `--r`)
@@ -121,7 +141,7 @@ is graded by its targets (ADR-0013). The project is the session cwd.
 | A target strictly inside the project or a temp directory | classifier |
 | An `rm` the word view cannot place (`xargs rm -r`, `find … -exec rm -r`, a wrapper such as `command rm -r`, an unsound parse), and a Python cell's recursive `rm` | deny, `rm-recursive`, on its tripwire |
 
-A session cwd that is the home directory, an ancestor of it or a top-level directory has no inside. `git rm` is no
+The temp directories are `/tmp`, `/var/tmp` and the process temp directory (`delete-grade.ts`). A session cwd that is the home directory, an ancestor of it or a top-level directory has no inside. `git rm` is no
 file-system delete. A user `allow` rule never admits a recursive `rm`.
 
 A target is unreadable, and denies as `rm-unreadable-target`, in these cases:
@@ -135,10 +155,11 @@ ADR-0013 holds the remaining cases: a target reached through a directory below t
 
 ### Shell reads of secret files
 
-A bash command that reads, copies, loads or uploads a file the S0 tier protects, named literally (`cat .env`,
-`source .env`, `cp .env /tmp/x`, `curl -d @.env`, `cmd < .env`), denies under that file's S0 id, after the danger
-rules. A command that names a secret without reading it (`ssh -i key`, `--exclude=.env`, `--env-file .env`) passes
-(ADR-0014). ADR-0014 lists the commands the gate reads as readers and copiers and how it resolves a relative operand.
+A bash command that reads, copies, loads or uploads a file the S0 tier protects, named literally, denies under that file's S0 id, after the danger rules (ADR-0014). ADR-0014 lists the commands the gate reads as readers and copiers and says how it resolves a relative operand or a glob.
+
+- Denies: a reader such as `cat`, `head`, `grep`, `sed` or `jq`; a copier's sources (`cp`, `mv`, `scp`, `rsync`, `tar` in create mode, `zip`); `source` and `.`; a curl `@file` value (`curl -d @.env`); and any input redirection (`cmd < .env`). The command also denies behind a wrapper (`nice`, `timeout`, `xargs`, `ssh host`) and inside an `sh -c` script.
+- Passes: an option value (`ssh -i ~/.ssh/id_x`, `rsync --exclude=.env`, `docker run --env-file .env`), a pattern or filter word (`grep .env README.md`), and a copy's destination (`cp .env.example .env`).
+- Reaches the classifier: an operand built from a variable (`cat $F`), a command over `BASH_MAX_MATCH_LEN`, and anything after the first construct the word view cannot read (a here-document, a here-string, a backtick).
 
 ## Layer 4a: the code-loading set
 

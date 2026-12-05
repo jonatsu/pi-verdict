@@ -75,6 +75,24 @@ repository, so a root-level `tools/` directory of development scripts would be l
 development scripts therefore live in `dev-tools/`, and the repository root holds none of the names in the table. The
 same test as above pins this.
 
+## Host differences the gate absorbs
+
+pi-verdict runs on [pi](https://github.com/badlogic/pi-mono) and [oh-my-pi](https://github.com/can1357/oh-my-pi) (`omp`).
+Four differences reach the code.
+
+- Install location: the gate anchors itself to the agent tree its own copy sits in (`resolveAgentDir`,
+  `extensions/pi-verdict/agent-dir.ts`). On a machine with both hosts, it follows the location of its extension copy.
+  The presence of `~/.omp` never redirects a pi run, and the reverse holds too.
+- omp's npm plugin layout: omp installs npm plugins under `plugins/node_modules/<pkg>/` in its config root. That root is
+  `<agentDir>/` up to omp 18.0 and a sibling of `agent/` since omp 18.1. The user-rules config lives under
+  `<agentDir>/config/` in both layouts.
+- Model calls: omp 18's `ModelRegistry` has no `complete` method. The classifier resolves completion through the pi-ai
+  compat module at the first gray-zone verdict (`bindCompletion`, `extensions/pi-verdict/completion.ts`). `omp` rewrites
+  that import to its bundled pi-ai. A resolution or call failure takes the usual fail-closed deny.
+- Thinking control: the gate sends both hosts' native dialects, `thinkingEnabled` and `effort` for pi, `reasoning` and
+  `disableReasoning` for omp (`extensions/pi-verdict/model-call.ts`). Each host reads its own fields and ignores the
+  other's.
+
 ## Verified against
 
 omp 19.2.1 (source at tag `v19.2.1`, the version `omp --version` reports; packages `@oh-my-pi/pi-ai`,

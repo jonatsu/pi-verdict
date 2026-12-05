@@ -93,9 +93,7 @@ when the rule layer can grade every operand as a safe read. [TODO.md](../TODO.md
 path that builds on that operand grading.
 
 Every exit fails closed. A missing model, a timeout, an unparseable model reply or a failed config load ends in
-deny or ask, never allow. One deadline (`ADJUDICATION_BUDGET_MS`) covers the whole slow path, inside which
-each classifier attempt has its own cap (`CLASSIFIER_TIMEOUT_MS`) and time is held back for the second
-model when one is configured (`FALLBACK_TIMEOUT_MS`).
+deny or ask, never allow. One deadline covers the whole slow path, as [The slow path](#the-slow-path) describes.
 
 ## The rule layer
 
@@ -167,6 +165,26 @@ The classifier sees a condensed, redacted transcript: the last few genuine user 
 action under review as the last line. Every model payload passes the wide redactor first, so a user-declared
 protected path reaches a model only as a marker (ADR-0002). The model must answer with a
 `<verdict>allow|ask|deny</verdict>` prefix; anything else fails closed.
+
+The action under review is never truncated the way a past transcript line is. Its counted text is the tool name, every
+adapter target and the full command or code, and it has its own budget, `BASH_MAX_MATCH_LEN` (8192 characters), the
+floor's reading horizon. A longer action asks at layer 5 before any model runs, so no rule can allow a tail the floor
+did not read. A `write` or `edit` action also carries an excerpt of the content or patch text, and the raw JSON
+arguments of an unrecognised tool get the same treatment. The excerpt stops at `EXCERPT_MAX_CHARS` (2000 characters)
+behind an `[excerpt: N of M chars]` marker and never counts toward the budget, so the classifier judges the payload
+and not only the path. [Limits](configuration.md#limits) lists the other caps.
+
+One budget, `ADJUDICATION_BUDGET_MS`, covers the whole gray-zone decision: the first layer, its defensive retry and the
+fallback cascade. It sits below omp's default `extensionHandlers.toolCallTimeoutMs`, which would otherwise end the
+handler in the middle of the cascade. Each attempt uses its own cap, `CLASSIFIER_TIMEOUT_MS` for the first layer and
+`FALLBACK_TIMEOUT_MS` for the fallback, only as far as the deadline allows. A reserve for the fallback comes off that
+time, and it exists only when `classifierFallbackModel` is configured. Without a fallback the first layer keeps its
+full cap, and with one the fallback inherits what remains.
+
+A timed-out attempt is not retried, because the retry tier is for unusable answers, not for slow models. A slow first
+layer therefore cascades to the fallback instead of dying at the host bound. The budget is a constant in the
+extension, and the root session's pipeline does not read the host's configuration. Raising the host bound helps the
+subagent ask path ([`subagentAskTimeoutMs`](configuration.md#subagentasktimeoutms)), not this one.
 
 The confidence cascade (ADR-0004) runs when the first model fails or, with the jev backend, reports a confidence
 below `classifierMinConfidence`. A second model (`classifierFallbackModel`) then rules, in `enforce` mode, or is

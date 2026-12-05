@@ -28,6 +28,8 @@ The secret tier (S0) names credentials by path, so a name that only resembles on
 
 Coding agents routinely generate long pipelines, heredocs, embedded interpreters, and command substitutions. Regex floors and allowlists cannot realistically classify such payloads, so: **deterministic rules establish the floor; the classifier handles the remaining semantic ambiguity.** A long read-only pipeline may be complex but low-impact; a short heredoc may be syntactically simple but arbitrarily destructive. Decisions focus on what an action *does*, not how it is spelled.
 
+The built-in layer has no allowlist and makes deny claims only, which is the sound direction. Bypass testing of the rule layer, recorded in the [rule-layer security audit](../research/rule-layer-security-audit.md), showed that allowlist robustness is very limited. Allow claims are yours: your `allow` patterns and `tools` entries.
+
 Known limitation: bash-side path extraction is token-level. Command substitution and base64-embedded paths produce no floor hit and fall to the classifier's vigilance ([ADR-0002](./adr/0002-deny-paths-deterministic-ask.md)).
 
 ### 4. Adjudicate by impact, not by complexity
