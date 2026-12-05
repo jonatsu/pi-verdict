@@ -78,7 +78,6 @@ Two independent extensions in `extensions/` (no `src/`, no build step; TypeScrip
 | `docs/` | Reference docs, plans and ADRs (routed in "Where to Read"); `agents/` is skill config, not product docs |
 | `.agents/rules/` | Repository rules for agents (`pv-*.md`); `.claude/rules/` holds symlinks to them |
 | `research/` | Evidence notes + offline sims (`cache-sim/`, `rule-engine-sim/`); not part of tests/typecheck |
-| `scripts/` | `demo.tape` (vhs recording of `docs/demo.gif`; macOS/zsh/RamDisk-specific) |
 | `.github/workflows/` | `ci.yml`, `publish.yml` |
 
 ## Development Commands
@@ -138,7 +137,7 @@ Keep docs in sync with functional changes:
 | Change | Update |
 | --- | --- |
 | Any user-visible change | `CHANGELOG.md` `## [Unreleased]` (Keep a Changelog; sections Added/Changed/Removed/Fixed; long single-line English bullets, identifiers in backticks, issue/ADR refs inline; breaking → `- **BREAKING**: …`; describe behavior, pipeline position, defaults, migration impact) |
-| Usage / behavior | `README.md` (keep the ASCII "Pipeline" diagram in sync) |
+| Usage / behavior | `README.md` (its outcome table and limits; the layer order itself lives in `docs/layers.md`) |
 | A layer's order or decision | `docs/layers.md` and the probe cases that assert it |
 | Config key, host, or transport | `docs/configuration.md` and the config template `_hint` copy (`USER_CONFIG_TEMPLATE`) |
 | Terminology | `CONTEXT.md` (terms only — no implementation detail or decisions) |

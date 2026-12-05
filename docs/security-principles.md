@@ -1,6 +1,6 @@
 # Security Design Principles
 
-This document states the security design principles behind pi-verdict and how they map to what is actually shipped. It complements the [pipeline](../README.md#pipeline) section in the README and the [ADRs](./adr/). Where a principle describes a direction rather than shipped behavior, it says so explicitly — this document deliberately makes no claims the implementation does not back.
+This document states the security design principles behind pi-verdict and how they map to what is actually shipped. It complements the layer order in [layers.md](./layers.md) and the [ADRs](./adr/). Where a principle describes a direction rather than shipped behavior, it says so explicitly — this document deliberately makes no claims the implementation does not back.
 
 pi-verdict is a **fail-closed, layered permission gate** for coding agents. It is not a sandbox and does not attempt to formally prove that arbitrary agent-generated programs are safe.
 
@@ -52,7 +52,7 @@ User rules are the user's own security declarations (deny beats allow; denyPaths
 
 ### 9. Platform differences are documented, not silently weaker
 
-Security semantics must not silently degrade just because an action is expressed differently. Where full parity is not shipped, the gap is documented instead: on Windows the built-in floor covers bash-shaped patterns only — PowerShell-native dangerous commands rely on the classifier, which fails closed (see [Status & limitations](../README.md#status--limitations)).
+Security semantics must not silently degrade just because an action is expressed differently. Where full parity is not shipped, the gap is documented instead: on Windows the built-in floor covers bash-shaped patterns only — PowerShell-native dangerous commands rely on the classifier, which fails closed (see [Status & limitations](../README.md#what-it-does-not-do)).
 
 ### 10. Optimize for safe automation, not maximum automation
 
