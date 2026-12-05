@@ -31,7 +31,7 @@ These are dated records, not documentation of current behavior. Each note descri
 
 ## Tests
 
-- `2026-12-05-test-suite-audit.md`: each test group judged against the testing bar, backed by a mutation run over 12 gate modules, with the home-directory and timer findings and a proposed split. Cited by `TODO.md`.
+- `2026-12-05-test-suite-audit.md`: each test group judged against the testing bar, backed by a mutation run over 12 gate modules, with the home-directory and timer findings and a proposed split. The test suite was rebuilt from it on 2026-12-05.
 
 ## Live checks
 
