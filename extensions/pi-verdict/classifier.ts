@@ -165,7 +165,7 @@ export async function classifyWithModel(
 	for (const [n, maxTokens] of attempts) {
 		if (signal?.aborted) break; // User canceled; do not retry
 		const attemptMs = budget ? budgetedTimeoutMs(timeoutMs, budget.deadlineAt - Date.now(), budget.reserveMs) : timeoutMs;
-		const r = await callModelOnce(host, signal, complete, model, userMessage, maxTokens, thinking, systemPrompt, attemptMs);
+		const r = await callModelOnce({ host, signal, complete, model, userMessage, maxTokens, thinking, systemPrompt, timeoutMs: attemptMs });
 		const answered = r.ok && r.stopReason !== "error" && r.stopReason !== "aborted";
 		if (r.ok) {
 			rawResponse = r.text;

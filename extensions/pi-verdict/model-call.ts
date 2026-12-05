@@ -51,20 +51,26 @@ function temperatureRejection(r: ModelAttempt): boolean {
 	return /temperature/i.test(r.error);
 }
 
+/** What `callModelOnce` needs to make one request. */
+export interface ModelCallOptions {
+	readonly host: PipelineHost;
+	readonly complete: CompletionFn;
+	readonly model: NonNullable<ExtensionContext["model"]>;
+	readonly thinking: ThinkingLevel;
+	readonly systemPrompt: string;
+	readonly userMessage: string;
+	readonly maxTokens: number;
+	/** The attempt's own deadline; the temperature retry shares it. */
+	readonly timeoutMs: number;
+	/** The caller's cancellation, which ends the attempt alongside `timeoutMs`. */
+	readonly signal?: AbortSignal | undefined;
+}
+
 /** One model call, used by the classifier and EXPLAIN-GATE. Returns the text or an error and never throws.
  *  A provider that rejects `temperature` gets one retry without it, and the model is remembered so later
  *  calls omit it (#47); every other model keeps temperature 0 for determinism. */
-export async function callModelOnce(
-	host: PipelineHost,
-	signal: AbortSignal | undefined,
-	complete: CompletionFn,
-	model: NonNullable<ExtensionContext["model"]>,
-	userMessage: string,
-	maxTokens: number,
-	thinking: ThinkingLevel,
-	systemPrompt: string,
-	timeoutMs: number,
-): Promise<ModelAttempt> {
+export async function callModelOnce(options: ModelCallOptions): Promise<ModelAttempt> {
+	const { host, signal, complete, model, userMessage, maxTokens, thinking, systemPrompt, timeoutMs } = options;
 	// One timeout per attempt, shared by the temperature retry, so the retry cannot double the attempt's cap.
 	const timeout = AbortSignal.timeout(timeoutMs);
 	const fire = async (withTemperature: boolean): Promise<ModelAttempt> => {

@@ -64,17 +64,17 @@ export async function explainGate(a: ExplainGateArgs): Promise<ExplainGateResult
 		? `Answer this specific question from the human about the held action: ${sanitize(question)}`
 		: (a.defaultPrompt ?? EXPLAIN_GATE_DEFAULT_PROMPT);
 	const userMessage = `<transcript>\n${buildTranscript(a.host, a.actionLine, a.redact, a.session)}\n</transcript>\n<action>\n${a.actionDetail}\n</action>\n<gate>\n${sanitize(a.reasonLine)}\n</gate>\nTask: ${task}`;
-	const r = await callModelOnce(
-		a.host,
-		a.signal,
-		a.complete,
-		a.model,
+	const r = await callModelOnce({
+		host: a.host,
+		signal: a.signal,
+		complete: a.complete,
+		model: a.model,
 		userMessage,
-		EXPLAIN_GATE_MAX_TOKENS,
-		a.thinking,
-		EXPLAIN_GATE_SYSTEM,
-		EXPLAIN_GATE_TIMEOUT_MS,
-	);
+		maxTokens: EXPLAIN_GATE_MAX_TOKENS,
+		thinking: a.thinking,
+		systemPrompt: EXPLAIN_GATE_SYSTEM,
+		timeoutMs: EXPLAIN_GATE_TIMEOUT_MS,
+	});
 	if (!r.ok) return { ok: false, error: r.error };
 	if (r.stopReason === "error" || r.stopReason === "aborted") return { ok: false, error: r.errorMessage ?? `stopReason=${r.stopReason}` };
 	const text = r.text.trim();
