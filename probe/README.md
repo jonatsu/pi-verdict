@@ -1,8 +1,8 @@
-# probe — the shared gate-testing contract
+# probe: the shared gate-testing contract
 
-One case table both sides run, executed offline against the real extension. It replaces prose
-hand-backs: a case names a behaviour and the layer that must decide it, and the runner asserts
-that layer for every case.
+One case table both sides run, executed offline against the real extension. It replaces written
+reports of what the gate does: a case names a behaviour and the layer that must decide it, and the
+runner asserts that layer for every case.
 
 ```
 bun run probe                 # all cases
@@ -51,7 +51,7 @@ reason is `rule <id>: <reason>`, so `ruleId: "git-push-force"` matches the force
 
 A case carrying `known: "open"` states the **desired** expectation and must fail until the defect is fixed.
 The runner prints `~` for it, excludes it from the pass count, and **exits 1 if an open case
-passes** (`open case now passes — remove the marker`). Fixing a defect means removing its marker,
+passes** (`open case now passes (remove the marker)`). Fixing a defect means removing its marker,
 not rewriting the case. A case's optional `ref` names the ADR (`ADR-0009`) or issue (`#83`) that decides it.
 
 ## Fixtures
@@ -62,7 +62,7 @@ in a git checkout breaks on Windows and pollutes the working tree. Symlink and `
 
 `kernelOpens` is a runner-side truth check: the raw spelling the gate sees must actually open the
 same file the kernel target names. The oracle is `cat`, which passes the spelling to `open(2)`
-untouched — Node's `fs` collapses `..` lexically before the syscall, which is exactly the
+untouched. Node's `fs` collapses `..` lexically before the syscall, which is exactly the
 disagreement these cases test.
 
 ## The consumer-policy fixture
@@ -77,8 +77,8 @@ policy stays consumer-side. Resolution order:
 `_meta` is stripped before loading. A `config` case and a `policy: "consumer"` case are mutually
 exclusive.
 
-## Provenance hand-back
+## Provenance output
 
-`bun run provenance` prints the HEAD sha and one `sha256` line per committed extension blob. That
-is the artifact the consumer's staged check compares (`git show <sha>:<path> | sha256sum`); the
-hand-back is the output plus the SHA, no payload tables in prose.
+`bun run provenance` prints the HEAD sha and one `sha256` line per committed extension blob. The
+consumer's staged check compares that output (`git show <sha>:<path> | sha256sum`). Report the output
+and the SHA, with no payload tables in prose.
