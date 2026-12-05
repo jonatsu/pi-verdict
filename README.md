@@ -8,10 +8,12 @@ Use it if you let an agent run shell commands and edit files on your machine. It
 
 ## How a call is decided
 
-A tool call is one action the agent asks the host to run, such as a shell command or a file edit. Each call ends in one of three outcomes:
+A tool call is one action the agent asks its host to run, such as a shell command or a file edit. The host is pi or omp, the program that runs the agent. The gate also has a built-in floor: the deny rules it ships for dangerous shell commands and sensitive paths, such as secret files.
+
+Each call ends in one of three outcomes:
 
 - allow: the call runs. You are usually not told. Set `notifyAllows` to see the model's allows.
-- ask: a dialog shows the call and the reason, and you decide. You can answer Yes or No, or No with an explanation that the agent reads in the block reason. For a call the gate held on its own judgment, "Explain…" asks a model what the call does; a protected-path ask never offers it. A host that cannot show the dialog gets a plain yes or no prompt instead.
+- ask: a dialog shows the call and the reason, and you answer Yes or No. After a No, the agent receives the block reason. The dialog has two more options, "Explain…" and "No, with explanation…", which [docs/configuration.md](docs/configuration.md#explaingatemodel-and-explaingateprompt) describes.
 - deny: the call is blocked, and the agent receives the reason.
 
 ```mermaid
@@ -47,7 +49,11 @@ These examples use the default configuration.
 | `rm -rf build` inside the project | classifier | Recursive deletes are graded by target, and one inside the project goes to the model |
 | `npm test` | classifier | No built-in allowlist covers it, and none of your `allow` patterns match |
 
-<!-- Screenshot to add (the rich ask dialog is back on both hosts): an ask prompt for the extensions/ write above, with alt text such as "The prompt that asks before an agent writes into its own extensions directory". The old docs/demo.gif and docs/images/*.png show removed features and are not used. -->
+An agent on omp 19.2.1, running with no UI, ran `cat .env` in a project that has a `.env` file. The gate returned this block message to the agent:
+
+```text
+[auto-mode rule block] BLOCKED — this action did NOT run. Reason: rule S0:env: shell command reads a secret file. Report the block to the user; never claim it succeeded or completed.
+```
 
 ## What it does not do
 
@@ -55,6 +61,7 @@ These examples use the default configuration.
 - Text matching can be fooled by obfuscation. When a rule catches a suspicious spelling, the gate asks you. What the rules miss falls to the classifier, and its answer is a judgment, not a proof. The accepted gaps are listed in [ADR-0009](docs/adr/0009-tool-access-adapter.md) and the records it links.
 - It has no built-in allowlist for shell commands. Most shell commands reach the classifier, and each one costs a model call. Add `allow` patterns for commands you trust, or point `--auto-mode-model` at a faster model.
 - On Windows, the built-in shell rules cover bash-shaped commands only. PowerShell commands rely on the classifier. The tests run on Linux, so the Windows and macOS code paths are untested.
+- A later extension can rewrite a tool call's input after the gate has decided, and the gate cannot prevent it. Install only extensions that do not rewrite tool input ([docs/host-contract.md](docs/host-contract.md#input-rewritten-after-the-gate)).
 - If the host fails to load an extension, it keeps running without it. After you install, check that the gate is active, as the next section describes.
 
 ## Similar projects
@@ -65,11 +72,16 @@ Other pi extensions also gate tool calls. Each describes itself on npm like this
 - [@zhushanwen/pi-permission](https://www.npmjs.com/package/@zhushanwen/pi-permission): four permission modes with a three-layer pipeline of syntax-tree analysis, rules and an AI classifier.
 - [@gotgenes/pi-permission-system](https://github.com/gotgenes/pi-packages): "Permission enforcement extension for the Pi coding agent."
 
-If one of them already fits how you work, use it. What pi-verdict offers is checkable in this repository. The classifier can answer ask as well as allow and deny. Every failure ends in a deny or an ask. The built-in floor can be switched off, and the package has no runtime dependencies. Read the other projects' own documents for how they behave.
+If one of them already fits how you work, use it. Read the other projects' own documents for how they behave. These properties of pi-verdict can be checked in this repository:
+
+- The classifier answers allow, ask or deny ([docs/architecture.md](docs/architecture.md#the-slow-path)).
+- Every failure ends in a deny or an ask ([docs/security-principles.md](docs/security-principles.md#1-fail-closed-by-default)).
+- You can switch off the built-in floor with `builtinDenyFloor` ([docs/configuration.md](docs/configuration.md#builtindenyfloor)).
+- The package has no runtime dependencies ([package.json](package.json)).
 
 ## Install
 
-You need pi 0.84.0 or later, or omp, and Git. The gate was last tested against pi 0.84.3 and omp 19.2.1 ([docs/host-contract.md](docs/host-contract.md)).
+You need pi 0.84.0 or later, or omp, and Git. [docs/host-contract.md](docs/host-contract.md) names the versions the gate was tested against.
 
 Install on omp:
 
@@ -113,12 +125,10 @@ A project can carry its own `.omp/pi-verdict.json` or `.pi/pi-verdict.json`. It 
 
 ## Where to read next
 
-- [docs/configuration.md](docs/configuration.md): every config key, with defaults.
-- [docs/layers.md](docs/layers.md): the layer order that decides a call.
-- [docs/security-principles.md](docs/security-principles.md): why the gate is built this way.
-- [docs/architecture.md](docs/architecture.md): how the code is organised, with diagrams.
-- [docs/adr/README.md](docs/adr/README.md): the decision records.
-- [CONTEXT.md](CONTEXT.md): the project's terms.
+- [docs/README.md](docs/README.md): the index of every document, with when to read each.
+- [docs/configuration.md](docs/configuration.md): every config key, with its default. Open it to tune the gate.
+- [docs/layers.md](docs/layers.md): the layer order that decides a call. Open it to learn why a call was decided as it was.
+- [docs/security-principles.md](docs/security-principles.md): why the gate is built this way, and what it does not promise.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release.
 
 ## Contributing and security
@@ -131,13 +141,14 @@ To work on the code, install with `bun install` and run `bun run typecheck`, `bu
 
 ## Credits
 
-pi-verdict started as [jesset/pi-verdict](https://github.com/jesset/pi-verdict) by Jesset (MIT), which created the gate, its three outcomes and the classifier design.
+pi-verdict continues from two earlier forks and adopts ideas from two other projects. Each row names the project, its author, its licence and what pi-verdict adopted from it.
 
-Federico Rapetti extended it in [frapetti-dev/pi-verdict](https://github.com/frapetti-dev/pi-verdict) (MIT). His work includes the project trust prompt, the `/verdict` editor and `gateOmpDir`. It also includes the subagent gate for omp, the `tools` exemption list, `autoDeny`, the footer status and the omp 18 compatibility fixes. This repository continues from his fork.
-
-The classifier's transcript follows the design of Claude Code's auto mode, as reconstructed in [research/claude-code-classifier-prompts.md](research/claude-code-classifier-prompts.md).
-
-[cc-safety-net](https://github.com/kenryu42/cc-safety-net) by kenryu42 (MIT) is a command guard for coding agents. The `commandRules` key reads its rulebook format (versions 1 and 2) and uses its validation limits. Pinning every accepted residual with a test case comes from it too. No code was copied. See [research/2026-11-02-cc-safety-net.md](research/2026-11-02-cc-safety-net.md) and [ADR-0013](docs/adr/0013-configurable-rules.md).
+| Project | Author | Licence | What was adopted |
+| -- | -- | -- | -- |
+| [jesset/pi-verdict](https://github.com/jesset/pi-verdict) | Jesset | MIT | The gate itself, its three outcomes and the classifier design; this repository started as its fork |
+| [frapetti-dev/pi-verdict](https://github.com/frapetti-dev/pi-verdict) | Federico Rapetti | MIT | The project trust prompt, the `/verdict` editor, `gateOmpDir`, the subagent gate for omp, the `tools` list, `autoDeny`, the footer status and the omp 18 fixes; this repository continues from that fork |
+| Claude Code's auto mode | Anthropic | All rights reserved ([licence](https://github.com/anthropics/claude-code/blob/main/LICENSE.md)) | The design of the classifier's transcript, as reconstructed in [research/claude-code-classifier-prompts.md](research/claude-code-classifier-prompts.md) |
+| [cc-safety-net](https://github.com/kenryu42/cc-safety-net) | kenryu42 | MIT | The rulebook format (versions 1 and 2) and the validation limits that `commandRules` uses, and the practice of pinning every accepted residual with a test case; no code was copied ([notes](research/2026-11-02-cc-safety-net.md), [ADR-0013](docs/adr/0013-configurable-rules.md)) |
 
 ## License
 
