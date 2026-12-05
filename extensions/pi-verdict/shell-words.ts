@@ -559,6 +559,85 @@ export const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
 /** The shortest long-option prefix read as an abbreviation of a longer option, so `--r` alone does not count. */
 export const MIN_LONG_PREFIX = 5;
 
+/** xargs's own options that take a value, read up to the command it runs. */
+export const XARGS_SHORT = "adEILnPs";
+export const XARGS_LONG: readonly string[] = [
+	"--arg-file",
+	"--delimiter",
+	"--eof",
+	"--replace",
+	"--max-lines",
+	"--max-args",
+	"--max-procs",
+	"--max-chars",
+	"--process-slot-var",
+];
+
+/** A runner's options that take a value, and how many positional words it reads before the command it runs. */
+export interface WrapperSpec {
+	readonly short: string;
+	readonly long?: readonly string[];
+	/** Positional words before the command: timeout's duration, ssh's host. */
+	readonly leading: number;
+	/** `env` also takes variable assignments before the command. */
+	readonly assignments?: boolean;
+}
+
+/** Commands that run the command after their own options (runners), so a command behind them still runs. */
+export const WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
+	sudo: {
+		short: "ugCDhpRrtTU",
+		long: ["--user", "--group", "--close-from", "--chdir", "--host", "--prompt", "--role", "--type", "--command-timeout", "--other-user"],
+		leading: 0,
+	},
+	doas: { short: "uC", leading: 0 },
+	env: { short: "uCaS", long: ["--unset", "--chdir", "--argv0"], leading: 0, assignments: true },
+	timeout: { short: "sk", long: ["--signal", "--kill-after"], leading: 1 },
+	nice: { short: "n", long: ["--adjustment"], leading: 0 },
+	ionice: { short: "cnpPu", long: ["--class", "--classdata", "--pid", "--pgid", "--uid"], leading: 0 },
+	nohup: { short: "", leading: 0 },
+	time: { short: "fo", long: ["--format", "--output"], leading: 0 },
+	command: { short: "", leading: 0 },
+	stdbuf: { short: "ioe", long: ["--input", "--output", "--error"], leading: 0 },
+	exec: { short: "a", leading: 0 },
+	builtin: { short: "", leading: 0 },
+	setsid: { short: "", leading: 0 },
+	busybox: { short: "", leading: 0 },
+	flock: { short: "wE", long: ["--timeout", "--conflict-exit-code"], leading: 1 },
+	xargs: { short: XARGS_SHORT, long: XARGS_LONG, leading: 0 },
+	ssh: { short: "BbcDEeFIiJLlmOoPpQRSWw", leading: 1 },
+};
+
+/** The index of the word after a runner's options, assignments and leading positionals: the command it runs. */
+export function afterWrapper(words: readonly string[], at: number, spec: WrapperSpec): number {
+	let leading = spec.leading;
+	let optionsEnded = false;
+	for (let k = at + 1; k < words.length; k++) {
+		const word = words[k];
+		if (!optionsEnded && word === "--") optionsEnded = true;
+		else if (!optionsEnded && word.startsWith("-") && word.length > 1) {
+			const eq = word.indexOf("=");
+			const takesNext = word.startsWith("--")
+				? eq === -1 && (spec.long?.includes(word) ?? false)
+				: [...word.slice(1)].findIndex((c) => spec.short.includes(c)) === word.length - 2;
+			if (takesNext) k++;
+		} else if (spec.assignments && ASSIGNMENT.test(word)) continue;
+		else if (leading > 0) leading--;
+		else return k;
+	}
+	return words.length;
+}
+
+/** True when the command word of a simple command is a runner with a command to run (`env npx x`, `timeout 5 sh`).
+ *  A runner with none (`env`, `env -0`, `timeout 5`) runs nothing. `time` counts although it is also a prefix word. */
+export function runnerHasCommand(words: readonly string[]): boolean {
+	let k = 0;
+	while (k < words.length && (ASSIGNMENT.test(words[k]) || (PREFIX_WORDS.has(words[k]) && !Object.hasOwn(WRAPPERS, words[k])))) k++;
+	if (k >= words.length) return false;
+	const name = wordBasename(words[k]);
+	return Object.hasOwn(WRAPPERS, name) && afterWrapper(words, k, WRAPPERS[name]) < words.length;
+}
+
 /**
  * Indexes of the words in one simple command that the program only prints, searches for or records,
  * never runs: any argument of `echo` or `printf` (not `printf -v`, which sets a variable), the

@@ -13,6 +13,7 @@ import {
 	isShellOperator,
 	MIN_LONG_PREFIX,
 	mentionsAny,
+	runnerHasCommand,
 	shellWords,
 	wordBasename,
 } from "./shell-words.ts";
@@ -398,8 +399,9 @@ function hasSideEffect(word: string, first: boolean, options: SideEffectOptions)
  * judgment, and a read-shaped `git log --output=<path>` would admit a write. An allow is granted
  * only for ONE simple command: false (allow skipped → the call reaches the classifier) on an
  * operator or newline, an unsound parse, a redirection other than to `/dev/null`, a re-parser in
- * command position (`xargs`, `find … -exec`), an option that runs a program (`fd -x`, `rg --pre`,
- * `tar -I`) or writes a file (`find -fprint`, `sort -o`), or a `git` invocation carrying a write flag. It checks the shape only;
+ * command position (`xargs`, `find … -exec`), a runner with a command to run (`env npx x`,
+ * `timeout 5 sh`), an option that runs a program (`fd -x`, `rg --pre`, `tar -I`) or writes a file
+ * (`find -fprint`, `sort -o`), or a `git` invocation carrying a write flag. It checks the shape only;
  * `allowOperandsAdmit` grades what the operands touch.
  *
  * The narrowing direction is the safe one: a rejected allow never denies, it only defers to the
@@ -430,6 +432,8 @@ export function allowAdmits(command: string): boolean {
 		const effects = SIDE_EFFECT_OPTIONS[base];
 		if (effects && words.slice(i + 1).some((w, k) => hasSideEffect(w, k === 0, effects))) return false;
 	}
+	// A runner (`env`, `timeout`, `nohup`) runs the command after its options, which the regex never judged.
+	if (runnerHasCommand(words)) return false;
 	if (words.length > 0 && wordBasename(words[0]) === "git") {
 		for (const w of words) {
 			for (const flag of GIT_WRITE_FLAGS) {

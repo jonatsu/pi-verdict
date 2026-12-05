@@ -4,7 +4,17 @@ import * as path from "node:path";
 import { HOME_VARIABLE, MAX_GRADED_OPERANDS } from "./allow-operands.ts";
 import { s0NameHits, s0ReadHits } from "./floor.ts";
 import type { FloorHit } from "./shell.ts";
-import { ASSIGNMENT, PREFIX_WORDS, type SoundPrefix, soundPrefix, wordBasename } from "./shell-words.ts";
+import {
+	ASSIGNMENT,
+	afterWrapper,
+	PREFIX_WORDS,
+	type SoundPrefix,
+	soundPrefix,
+	WRAPPERS,
+	wordBasename,
+	XARGS_LONG,
+	XARGS_SHORT,
+} from "./shell-words.ts";
 
 // ============================================================================
 // Floor: a shell command that reads a secret file (ADR-0014)
@@ -372,61 +382,14 @@ const READERS: Readonly<Record<string, ReaderSpec>> = {
 	gh: { kind: "options" },
 };
 
-const XARGS_LONG = [
-	"--arg-file",
-	"--delimiter",
-	"--eof",
-	"--replace",
-	"--max-lines",
-	"--max-args",
-	"--max-procs",
-	"--max-chars",
-	"--process-slot-var",
-];
-
 /** xargs's own options, read up to the command it runs; its `-a` value is a file it reads. */
 const XARGS: ReaderSpec = {
 	kind: "options",
-	short: "adEILnPs",
+	short: XARGS_SHORT,
 	long: XARGS_LONG,
 	fileShort: "a",
 	fileLong: ["--arg-file"],
 	optionsFirst: true,
-};
-
-/** A wrapper's options that take a value, and how many positional words it reads before the command it runs. */
-interface WrapperSpec {
-	readonly short: string;
-	readonly long?: readonly string[];
-	/** Positional words before the command: timeout's duration, ssh's host. */
-	readonly leading: number;
-	/** `env` also takes variable assignments before the command. */
-	readonly assignments?: boolean;
-}
-
-/** Commands that run the command after their own options, so a reading command behind them still reads. */
-const WRAPPERS: Readonly<Record<string, WrapperSpec>> = {
-	sudo: {
-		short: "ugCDhpRrtTU",
-		long: ["--user", "--group", "--close-from", "--chdir", "--host", "--prompt", "--role", "--type", "--command-timeout", "--other-user"],
-		leading: 0,
-	},
-	doas: { short: "uC", leading: 0 },
-	env: { short: "uCaS", long: ["--unset", "--chdir", "--argv0"], leading: 0, assignments: true },
-	timeout: { short: "sk", long: ["--signal", "--kill-after"], leading: 1 },
-	nice: { short: "n", long: ["--adjustment"], leading: 0 },
-	ionice: { short: "cnpPu", long: ["--class", "--classdata", "--pid", "--pgid", "--uid"], leading: 0 },
-	nohup: { short: "", leading: 0 },
-	time: { short: "fo", long: ["--format", "--output"], leading: 0 },
-	command: { short: "", leading: 0 },
-	stdbuf: { short: "ioe", long: ["--input", "--output", "--error"], leading: 0 },
-	exec: { short: "a", leading: 0 },
-	builtin: { short: "", leading: 0 },
-	setsid: { short: "", leading: 0 },
-	busybox: { short: "", leading: 0 },
-	flock: { short: "wE", long: ["--timeout", "--conflict-exit-code"], leading: 1 },
-	xargs: { short: XARGS.short ?? "", long: XARGS_LONG, leading: 0 },
-	ssh: { short: "BbcDEeFIiJLlmOoPpQRSWw", leading: 1 },
 };
 
 /** yq's subcommands, which come before its expression. */
@@ -687,26 +650,6 @@ function curlFiles(args: readonly string[]): string[] {
 		} else if (word.toLowerCase().startsWith("file://")) files.push(decodeFileUrl(word));
 	}
 	return files.filter((f) => f !== "-" && f !== "");
-}
-
-/** The index of the word after a wrapper's options, assignments and leading positionals: the command it runs. */
-function afterWrapper(words: readonly string[], at: number, spec: WrapperSpec): number {
-	let leading = spec.leading;
-	let optionsEnded = false;
-	for (let k = at + 1; k < words.length; k++) {
-		const word = words[k];
-		if (!optionsEnded && word === "--") optionsEnded = true;
-		else if (!optionsEnded && word.startsWith("-") && word.length > 1) {
-			const eq = word.indexOf("=");
-			const takesNext = word.startsWith("--")
-				? eq === -1 && (spec.long?.includes(word) ?? false)
-				: [...word.slice(1)].findIndex((c) => spec.short.includes(c)) === word.length - 2;
-			if (takesNext) k++;
-		} else if (spec.assignments && ASSIGNMENT.test(word)) continue;
-		else if (leading > 0) leading--;
-		else return k;
-	}
-	return words.length;
 }
 
 /**

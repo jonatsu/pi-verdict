@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A user `allow` regex no longer admits a command that a runner runs. Under `allow: ["^env\\b"]`, `env npx -y evil-pkg` was a silent rule allow with no classifier call, because the regex matched `env` and the allow guard never looked at the command `env` runs; the same held for `timeout`, `nice`, `ionice`, `nohup`, `stdbuf`, `time`, `setsid`, `flock`, `command`, `builtin`, `exec`, `busybox`, `ssh`, `sudo` and `doas`. The user allow guard (`allowAdmits`, layer 6, before the operand grading) now refuses the allow when the command word is one of these runners and a command follows its options, assignments and leading operands, so the call defers to the classifier and never to a deny ([ADR-0008](docs/adr/0008-simple-command-allow.md), amendment 2026-12-05). The runner table is the one the secret-read floor already used to look through wrappers; it moved into `shell-words.ts` and both read it. A runner with nothing to run (`env`, `env -0`, `env FOO=1`, `timeout 5`) and a runner's name in an argument (`ls env`) stay rule allows. Migration: an allow that names a runner (`^env\\b`, `^timeout\\b`) now sends each wrapped command to the classifier, which costs a model call and fails closed headless. No allow regex admits a wrapped command any more, so write the allow for the program itself (`^make\\b`) and run it without the runner. Pinned by the `simple-command allow guard` tests and the probe `user-allow` family.
+
 ### Changed
 
 - Pushing a version tag now publishes the package and creates the GitHub release; the release body is the version's section of this file (`bun run release-notes`). `bun run release-check` fails when that section is missing or empty.

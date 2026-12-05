@@ -167,7 +167,8 @@ it sends the call to the classifier, and the checks run even with `builtinDenyFl
 A bash or powershell command passes two checks after the regex matches:
 
 - Shape: one simple command, with no shell operator or newline, no redirection other than to `/dev/null`, no
-  re-parser, no option that runs a program or writes a file, and no git write flag (ADR-0008).
+  re-parser, no runner with a command to run (`env npx x`, `timeout 5 sh`), no option that runs a program or
+  writes a file, and no git write flag (ADR-0008).
 - Operands: every operand must be a path the floor lets a `read` open without asking, so `^cat\b` admits `cat README.md`
   but not `cat ~/.ssh/id_rsa`, `cat .env` or `cat /etc/shadow`. An operand the gate cannot resolve exactly, and a
   command the session's persistent shell state may have changed, are refused. A recursive command such as `grep -r` or
