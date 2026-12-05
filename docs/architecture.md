@@ -230,7 +230,9 @@ flowchart BT
     overrides[floor-overrides: per-rule floor overrides and their scope]
     commandrules[command-rules: rulebook loader and word matcher]
     config[config + trust: user policy, project trust]
+    floorroots[floor-roots: XDG config roots and temp bases the floor anchors to, with test seams]
     floor[floor: path sensitivity S0-S5]
+    targetgrade[target-grade: omp xd:// devices by device, other targets by floor, host kind]
     hostpaths[host-paths: the forms a path can take before the host opens it]
     commandcall[command-call: command tools, command text, command cwd]
     patchtargets[patch-targets: paths in a hashline or apply-patch payload]
@@ -265,6 +267,7 @@ flowchart BT
   subgraph host [host and user]
     subagent[subagent: identity, host budget, ask window]
     clock[clock: time source of the ask window]
+    notify[notify: every notification, prefixed with the shield]
     rootui[root-ui: shared root UI, dialog queue]
     roles[model-roles: classifier, fallback, EXPLAIN-GATE models]
     runtime[runtime: GateRuntime]
@@ -289,6 +292,11 @@ the other rule steps). In the host group, `runtime` builds the `GateRuntime` tha
 session state, the master switch, the debug flag and the host seams. Two seams are replaceable by a test: the
 handler budget reader, and the `clock` that times a subagent ask's window. `present` builds on `runtime`,
 `model-roles` and the dialog, and `tool-call` builds on `present`.
+
+`floor` keeps path sensitivity only. The process-level directories it anchors to (the XDG config roots, the macOS temp
+bases) live in `floor-roots`, the one place tests swap them. `target-grade` sits above `floor` and decides which grader a
+target takes: an omp `xd://` device URL is graded by its device, any other target by `floor`, and it also names the host
+kind. Every notification goes through `notify`, which adds the `🛡️` prefix, so no call reaches `ui.notify` directly.
 
 `config` sits in the bottom group because `tool-coverage` reads its tool-name lists from it, lists that belong with the
 tool-access adapter itself.

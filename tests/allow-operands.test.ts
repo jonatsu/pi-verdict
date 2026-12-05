@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { agentDirPath } from "../extensions/pi-verdict/agent-dir.ts";
 import { allowOperandsAdmit, MAX_GRADED_OPERANDS } from "../extensions/pi-verdict/allow-operands.ts";
-import { setXdgConfigRootsForTests } from "../extensions/pi-verdict/floor.ts";
+import { setXdgConfigRootsForTests } from "../extensions/pi-verdict/floor-roots.ts";
 import { adjudicate, SessionState } from "../extensions/pi-verdict/index.ts";
 import { shellStateOf } from "../extensions/pi-verdict/shell-state.ts";
 import { adjudicateEnv } from "./helpers/adjudicate-env.ts";

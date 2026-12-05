@@ -1,6 +1,6 @@
 import * as path from "node:path";
-import type { HostKind } from "./floor.ts";
 import { expandHostPath, isHostInternalUrl, wslDriveAlias } from "./host-paths.ts";
+import type { HostKind } from "./target-grade.ts";
 
 // ============================================================================
 // Command tools: which tools run a command line, its text, and the directory it runs in

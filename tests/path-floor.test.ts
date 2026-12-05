@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { computeTmpdirBases, setTmpdirBasesForTests, setXdgConfigRootsForTests } from "../extensions/pi-verdict/floor.ts";
+import { computeTmpdirBases, setTmpdirBasesForTests, setXdgConfigRootsForTests } from "../extensions/pi-verdict/floor-roots.ts";
 import { type AdjudicateEnv, adjudicate, SessionState } from "../extensions/pi-verdict/index.ts";
 import { session, setConfig, toolCall, useTestAgentDir } from "./helpers/harness.ts";
 import { makeTempDir, plannedTempDir, withTempDir } from "./helpers/temp.ts";

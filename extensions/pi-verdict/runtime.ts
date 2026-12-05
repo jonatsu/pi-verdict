@@ -1,9 +1,9 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type GateClock, SYSTEM_CLOCK } from "./clock.ts";
 import { type CompatLoader, type CompletionFn, completionForHost } from "./completion.ts";
-import { type HostKind, hostKindOf } from "./floor.ts";
 import { SessionState } from "./state.ts";
 import { type HostBudget, readHostHandlerBudget, type UiContext } from "./subagent.ts";
+import { type HostKind, hostKindOf } from "./target-grade.ts";
 
 // ============================================================================
 // The gate's runtime: what every hook of one extension instance shares

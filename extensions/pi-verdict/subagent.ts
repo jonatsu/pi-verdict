@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { hostKindOf } from "./floor.ts";
+import { hostKindOf } from "./target-grade.ts";
 
 // ============================================================================
 // Subagent bridge (omp)

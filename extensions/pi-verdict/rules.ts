@@ -7,7 +7,7 @@ import { type CommandRule, type CommandRuleAction, matchingCommandRules } from "
 import type { UserRules } from "./config.ts";
 import { commandWorkingDirectory, type DeleteContext, deleteGrader } from "./delete-grade.ts";
 import { hitDenyPaths, hitOmpDir } from "./deny-paths.ts";
-import { classifyReads, classifyWrites, globStaysInProject, type HostKind, isDeviceUrl, s0DirectoryBeneath } from "./floor.ts";
+import { globStaysInProject, s0DirectoryBeneath } from "./floor.ts";
 import { overrideFor } from "./floor-overrides.ts";
 import { isHostInternalUrl, readMayRelocate } from "./host-paths.ts";
 import { baseForms } from "./paths.ts";
@@ -24,6 +24,7 @@ import {
 	type RuleResult,
 } from "./shell.ts";
 import type { ShellState } from "./shell-state.ts";
+import { classifyReads, classifyWrites, type HostKind, isDeviceUrl } from "./target-grade.ts";
 
 /** What the rule layer reads besides the call itself: the session's policy and protected sets. */
 export interface RuleContext {

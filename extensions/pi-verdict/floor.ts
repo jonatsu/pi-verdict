@@ -1,9 +1,9 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { isOmpHost } from "../jev-adapter.ts";
 import { agentDirPath, escapeRegExp } from "./agent-dir.ts";
 import { type FloorOverrides, NO_OVERRIDES, overrideFor } from "./floor-overrides.ts";
+import { currentXdgConfigRoots, tmpdirExempt } from "./floor-roots.ts";
 import { baseForms, isWithin, kernelWalk, rebuiltForms } from "./paths.ts";
 import { BASH_FLOOR_RULE_IDS, LiftedRules, type RuleResult } from "./shell.ts";
 
@@ -39,19 +39,6 @@ const rootRuleForms = (raw: string): string[] => {
  *  dot entries (`.ssh`, `.aws`, `.gnupg`, `.config/gh`) stay segment-anywhere by the established S0 discipline. */
 const HOME_RULE_ROOTS: string[] = rootRuleForms(path.resolve(os.homedir()));
 
-/** The XDG config root: `XDG_CONFIG_HOME` REPLACES `~/.config` — it
- *  does not nest under it — so `$XDG_CONFIG_HOME/gnupg` (etc.) is the same credential home at a
- *  different root. An empty or relative value is ignored, as the XDG spec requires; unset → no
- *  alternatives and the anchored S0 entries keep their home-only patterns. App-level honouring of
- *  `XDG_CONFIG_HOME` by these tools (gnupg/age/sops/glab/gh) is unverified — anchoring is the
- *  conservative direction. `GNUPGHOME` stays out: an explicit override is the recorded `deliberate`
- *  case. */
-const XDG_CONFIG_ROOTS: readonly string[] = (() => {
-	const raw = process.env.XDG_CONFIG_HOME;
-	return raw && path.isAbsolute(raw) ? [raw] : [];
-})();
-let xdgConfigRoots: readonly string[] = XDG_CONFIG_ROOTS;
-
 /** The dotless credential homes directly under `~/.config`. The gcloud entry follows
  *  eugeniughelbur/jev-engineering@82655a6d policy.json (MIT, Copyright (c) 2026 Eugeniu Ghelbur). */
 const CONFIG_CREDENTIAL_HOMES: readonly string[] = ["gnupg", "age", "sops", "gcloud", "glab-cli"];
@@ -64,7 +51,7 @@ const XDG_CREDENTIAL_HOMES: readonly string[] = [...CONFIG_CREDENTIAL_HOMES, "gh
  *  `.config/age/data` reaches the classifier instead of hard-denying. The sibling dot entries
  *  (`.ssh`, `.aws`, `.gnupg`) stay segment-anywhere by the established S0 discipline. An empty root
  *  list contributes no alternation branch, since an empty `|` arm would let the names match at
- *  string start. Rebuilt by `setXdgConfigRootsForTests`, so tests need not pin `XDG_CONFIG_HOME`. */
+ *  string start. */
 const buildAnchoredS0 = (roots: readonly string[]): S0Entry[] => {
 	const names = (list: readonly string[]) => list.map(escapeRegExp).join("|");
 	const home = HOME_RULE_ROOTS.map((r) => `${r}/\\.config/`).join("|");
@@ -72,7 +59,14 @@ const buildAnchoredS0 = (roots: readonly string[]): S0Entry[] => {
 	const xdgBranch = xdg.length > 0 ? `|(?:${xdg.join("|")})(?:${names(XDG_CREDENTIAL_HOMES)})` : "";
 	return [{ id: "config-homes", rule: new RegExp(`^(?:(?:${home})(?:${names(CONFIG_CREDENTIAL_HOMES)})${xdgBranch})(/|$)`, "i") }];
 };
-let anchoredS0 = buildAnchoredS0(xdgConfigRoots);
+
+/** The home-anchored S0 entry for the current XDG roots, rebuilt when `setXdgConfigRootsForTests` swaps them. */
+let anchoredS0Cache: { readonly roots: readonly string[]; readonly entries: S0Entry[] } | null = null;
+function anchoredS0(): S0Entry[] {
+	const roots = currentXdgConfigRoots();
+	if (anchoredS0Cache?.roots !== roots) anchoredS0Cache = { roots, entries: buildAnchoredS0(roots) };
+	return anchoredS0Cache.entries;
+}
 
 /** The settings and auth database inside the agent dir this session is anchored to (and its SQLite
  *  sidecar files), matched where the dir is custom (`PI_CODING_AGENT_DIR`) and the static
@@ -87,14 +81,6 @@ function agentDbS0(): S0Entry[] {
 		};
 	}
 	return [{ id: "agent-db", rule: agentDbRule.re }];
-}
-
-/** Test seam; null restores the production roots (mirrors `setTmpdirBasesForTests`). Takes raw
- *  dirs and derives their rule forms, so a test needs no regex escaping; empty and relative
- *  values are ignored exactly as the production `XDG_CONFIG_HOME` guard does. */
-export function setXdgConfigRootsForTests(roots: string[] | null): void {
-	xdgConfigRoots = roots === null ? XDG_CONFIG_ROOTS : roots.filter((r) => r && path.isAbsolute(r));
-	anchoredS0 = buildAnchoredS0(xdgConfigRoots);
 }
 
 // All S-rules match case-insensitively (#21): on case-insensitive filesystems
@@ -206,8 +192,9 @@ const PUBLIC_KEY = /\.pub$/i;
  *  credential home; a write there still does. Each form is tested on its own, so a public-key name whose
  *  real path is a private key still hits. */
 function s0Hits(ruleForms: readonly string[], isWrite: boolean): string[] {
-	const homes = new Set<S0Entry>([...S0_DIRECTORY_RULES, ...anchoredS0]);
-	const entries = [...S0_SECRET, ...anchoredS0, ...agentDbS0()];
+	const anchored = anchoredS0();
+	const homes = new Set<S0Entry>([...S0_DIRECTORY_RULES, ...anchored]);
+	const entries = [...S0_SECRET, ...anchored, ...agentDbS0()];
 	const hits = (e: S0Entry, f: string): boolean => e.rule.test(f) && !e.exempt?.(f) && (isWrite || !homes.has(e) || !PUBLIC_KEY.test(f));
 	return [...new Set(entries.filter((e) => ruleForms.some((f) => hits(e, f))).map((e) => e.id))];
 }
@@ -265,39 +252,6 @@ const S1_SYSTEM_DIRS = [/^\/etc(\/|$)/i, /^\/private\/(etc|var)(\/|$)/i, /^\/usr
 const S1_SYSTEM_FILES = [/(^|\/)authorized_keys$/i];
 const S1_SYSTEM = [...S1_SYSTEM_DIRS, ...S1_SYSTEM_FILES];
 
-/** Compute macOS confstr-family temp bases at the confstr depth. A hand-set
- *  TMPDIR must not widen the system-path exemption beyond /var/folders/<xx>/<yy>.
- *  Other platforms are inert because their temp directories do not match S1. */
-export function computeTmpdirBases(platform: NodeJS.Platform, tmp: string, realpath: (p: string) => string | null): string[] {
-	if (platform !== "darwin" || !tmp) return [];
-	const lexical = path.resolve(tmp);
-	const real = realpath(lexical);
-	const bases = real === null ? [lexical] : [lexical, real];
-	const confstrFamily = /^(?:\/private)?\/var\/folders\/[^/]+\/[^/]+(?:\/|$)/;
-	return bases.every((b) => confstrFamily.test(b)) ? bases : [];
-}
-
-/** Resolve the process temp directory once; its location is stable for a session. */
-function defaultTmpdirBases(): string[] {
-	return computeTmpdirBases(process.platform, os.tmpdir(), (p) => {
-		try {
-			return fs.realpathSync(p);
-		} catch {
-			return null;
-		}
-	});
-}
-
-let tmpdirExemptBases = defaultTmpdirBases();
-
-/** Test seam; null restores the production bases. */
-export function setTmpdirBasesForTests(bases: string[] | null): void {
-	tmpdirExemptBases = bases ?? defaultTmpdirBases();
-}
-
-/** Exempt only when every canonical target form stays inside a trusted temp base. */
-const tmpdirExempt = (forms: string[]): boolean =>
-	tmpdirExemptBases.length > 0 && forms.every((f) => tmpdirExemptBases.some((b) => f === b || f.startsWith(b + path.sep)));
 const S2_USER_RC = [
 	/\.(bashrc|zshrc|profile|bash_profile|gitconfig)$/i,
 	/crontab/i,
@@ -305,65 +259,6 @@ const S2_USER_RC = [
 	/\.config\/systemd(\/|$)/i,
 ];
 const S3_GIT_META = [/(^|\/)\.git\/(hooks|config|modules)(\/|$)/i, /(^|\/)\.gitmodules$/i];
-
-/** The host the gate runs in. Only omp registers internal URL schemes such as `xd://`; pi opens the same
- *  text as a relative path. */
-export type HostKind = "omp" | "pi";
-
-/** Returns `omp` for an extension API that `isOmpHost` recognizes, else `pi`. */
-export function hostKindOf(pi: object): HostKind {
-	return isOmpHost(pi) ? "omp" : "pi";
-}
-
-const DEVICE_URL = /^xd:\/\//i;
-
-/** Matches the device URLs omp serves: `xd://`, `xd://<device>` and `xd://<device>/<topic>`, each name
- *  free of `/`, `?` and `#`. */
-const DEVICE_TARGET = /^xd:\/\/([^/?#]*)(?:\/([^/?#]+))?$/i;
-
-/** omp devices whose write runs host code (apply or discard a staged preview, submit a plan, file a tool
- *  report) without a nested tool call for the gate to see. */
-const UNDISPATCHED_DEVICES: ReadonlySet<string> = new Set(["resolve", "reject", "propose", "report_issue"]);
-
-/** Matches a device name that WHATWG URL parsing leaves as written: no credentials, port, whitespace or
- *  control characters that omp's `new URL(...).href` would drop to reach another device. */
-const PLAIN_DEVICE_NAME = /^[A-Za-z0-9_-]+$/;
-
-/** True for an `xd://` URL in any scheme case; on omp it names a tool device. */
-export function isDeviceUrl(target: string): boolean {
-	return DEVICE_URL.test(target);
-}
-
-/** Grades an omp `xd://` device URL, which names no file: a read returns generated documentation, and a
- *  write runs the named tool as its own gated tool call, so both are a rule allow. A write to a device
- *  that runs host code directly, a URL the host rejects, or a name outside `PLAIN_DEVICE_NAME` (which
- *  URL parsing may rewrite into an excluded device) stays gray for the classifier
- *  (research/2026-10-25-xd-device-dispatch.md, ADR-0009). */
-function classifyDeviceUrl(rawPath: string, isWrite: boolean): RuleResult {
-	const gray: RuleResult = { verdict: "gray", reason: "host tool device URL, not a file path" };
-	const target = DEVICE_TARGET.exec(rawPath);
-	if (target === null) return gray;
-	const [, name, topic] = target;
-	if (isWrite && (topic !== undefined || !PLAIN_DEVICE_NAME.test(name) || UNDISPATCHED_DEVICES.has(name.toLowerCase()))) return gray;
-	return { verdict: "allow", rule: "device" };
-}
-
-/** Grades one target: an `xd://` URL on omp by its device, everything else by its path. Off omp an `xd://`
- *  target is a relative path to pi, so its path grade stands, but its allow turns gray: a missed omp
- *  detection must not turn a device write into a silent in-project allow. */
-function gradeTarget(
-	rawPath: string,
-	cwd: string,
-	isWrite: boolean,
-	floorOn: boolean,
-	host: HostKind,
-	overrides: FloorOverrides,
-): RuleResult {
-	if (!isDeviceUrl(rawPath)) return classifyPath(rawPath, cwd, isWrite, floorOn, overrides);
-	if (host === "omp") return classifyDeviceUrl(rawPath, isWrite);
-	const grade = classifyPath(rawPath, cwd, isWrite, floorOn, overrides);
-	return grade.verdict === "allow" ? { verdict: "gray", reason: "xd:// target outside omp, not graded as a project path" } : grade;
-}
 
 /** Read-class tools: reading S0 is high risk (deny); allow other reads. isWrite: write/edit use full classification.
  *  A `floorOverrides` entry that applies to every form of the target lifts its rule (ADR-0013): `off` skips it, and
@@ -430,14 +325,6 @@ export function classifyPath(
 	return lifted.onto({ verdict: "gray", reason: `write outside project directory (CWD): ${rawPath}` });
 }
 
-/** Returns a combined grade that keeps the first carried ask and every lifted id of the per-target grades. */
-function withLifted(grade: RuleResult, parts: readonly RuleResult[]): RuleResult {
-	const overridden = parts.flatMap((p) => p.overridden ?? []);
-	if (overridden.length === 0) return grade;
-	const carriedAsk = parts.find((p) => p.carriedAsk !== undefined)?.carriedAsk;
-	return { ...grade, overridden, ...(carriedAsk ? { carriedAsk } : {}) };
-}
-
 /** Every canonical form of a target the path rules test: lexical and realpath-rebuilt, plus the
  *  kernel-walked spelling, each also in rule form. */
 function canonicalPathForms(
@@ -470,28 +357,6 @@ export function globStaysInProject(targets: string[], cwd: string): boolean {
 	});
 }
 
-/** Grades every mutating target through classifyPath's existing write tiers
- *  (S0/S1/S3/S2, kernelWalk per target, the unresolved-write fail-closed
- *  branch per target): deny on the first tier hit (first target wins); the
- *  in-cwd allowance fires only when at least one target exists and EVERY
- *  target sits in-cwd; any remaining S2/outside-cwd target grades gray.
- *  A single target gets exactly its `classifyPath` verdict; this only combines N results. */
-export function classifyWrites(
-	targets: string[],
-	cwd: string,
-	floorOn: boolean,
-	host: HostKind,
-	overrides: FloorOverrides = NO_OVERRIDES,
-): RuleResult {
-	const results = targets.map((t) => gradeTarget(t, cwd, true, floorOn, host, overrides));
-	const deny = results.find((r) => r.verdict === "deny");
-	if (deny) return deny;
-	if (results.every((r) => r.verdict === "allow"))
-		return withLifted({ verdict: "allow", rule: sharedRule(results, "path-write") }, results);
-	const gray = results.find((r) => r.verdict === "gray");
-	return withLifted(gray ?? { verdict: "gray", reason: `write outside project directory (CWD): ${targets.join(", ")}` }, results);
-}
-
 /** The directories that hold what the S0 entries guard, as absolute paths: the home-relative ones of
  *  `S0_DIRECTORY_RULES` and of the dotless credential homes, the same homes under each XDG config
  *  root, the agent directory, and omp's data directory under `$XDG_DATA_HOME`. */
@@ -501,7 +366,7 @@ function credentialDirectories(): string[] {
 	const xdgData = process.env.XDG_DATA_HOME;
 	return [
 		...homeRelative.map((rel) => path.join(home, ...rel.split("/"))),
-		...xdgConfigRoots.flatMap((root) => XDG_CREDENTIAL_HOMES.map((name) => path.join(root, name))),
+		...currentXdgConfigRoots().flatMap((root) => XDG_CREDENTIAL_HOMES.map((name) => path.join(root, name))),
 		path.resolve(agentDirPath()),
 		...(xdgData && path.isAbsolute(xdgData) ? [path.join(xdgData, "omp")] : []),
 	];
@@ -518,30 +383,6 @@ export function s0DirectoryBeneath(target: string, cwd: string): boolean {
 	if (baseForms(abs).some((t) => PROC_ENVIRON_ANCESTOR.test(toRuleForm(t)))) return true;
 	const dirs = credentialDirectories().flatMap((d) => baseForms(d));
 	return baseForms(abs).some((t) => dirs.some((d) => isWithin(d, t)));
-}
-
-/** Read-side analog of classifyWrites: the worst outcome wins (deny beats gray
- *  beats allow) so a list-split part cannot silently evade the floor either
- *  (over-extraction is the safe direction on both sides). */
-export function classifyReads(
-	targets: string[],
-	cwd: string,
-	floorOn: boolean,
-	host: HostKind,
-	overrides: FloorOverrides = NO_OVERRIDES,
-): RuleResult {
-	if (targets.length === 0) return { verdict: "allow", rule: "path-read" };
-	const results = targets.map((t) => gradeTarget(t, cwd, false, floorOn, host, overrides));
-	const deny = results.find((r) => r.verdict === "deny");
-	if (deny) return deny;
-	const gray = results.find((r) => r.verdict === "gray");
-	return withLifted(gray ?? { verdict: "allow", rule: sharedRule(results, "path-read") }, results);
-}
-
-/** The rule id every target's allow shares, such as `device` for an omp device URL, else `fallback`. */
-function sharedRule(results: readonly RuleResult[], fallback: string): string {
-	const first = results[0]?.rule;
-	return first !== undefined && results.every((r) => r.rule === first) ? first : fallback;
 }
 
 /** The id of every built-in rule a `floorOverrides` entry may name (ADR-0013): each S0 entry as `S0:<id>`,
