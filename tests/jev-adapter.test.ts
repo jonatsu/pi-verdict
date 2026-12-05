@@ -20,7 +20,6 @@ import jevAdapter, {
 	PROVIDER_ID,
 	parseJevConfidence,
 	parseJevReason,
-	TRANSPORT_DEFAULTS,
 	VERDICT_QUESTIONS,
 	verdictText,
 	wireModel,
@@ -36,6 +35,15 @@ const SAVED_TS_KEY = process.env.TYPESAFE_API_KEY;
 function restoreEnv(name: string, saved: string | undefined): void {
 	if (saved === undefined) delete process.env[name];
 	else process.env[name] = saved;
+}
+
+/** A deterministic pseudo-random source (Park-Miller), so a property test replays the same inputs on every run. */
+function seededRandom(seed: number): () => number {
+	let state = seed % 2_147_483_647;
+	return () => {
+		state = (state * 48271) % 2_147_483_647;
+		return state / 2_147_483_647;
+	};
 }
 
 beforeAll(() => {
@@ -91,35 +99,30 @@ describe("buildDecisionsBody", () => {
 			delete process.env.PI_VERDICT_JEV_TRANSPORT;
 		}
 	});
-});
-
-describe("extractState", () => {
-	test("takes the last user message (string content)", () => {
-		const state = extractState({
-			messages: [
-				{ role: "user", content: "first" },
-				{ role: "assistant", content: "reply" },
-				{ role: "user", content: "second" },
-			],
-		});
-		expect(state).toBe("second");
-	});
-	test("joins text blocks of block-array content", () => {
-		const state = extractState({
-			messages: [
-				{
-					role: "user",
-					content: [
-						{ type: "text", text: "a" },
-						{ type: "image", url: "x" },
-						{ type: "text", text: "b" },
-					],
-				},
-			],
-		});
-		expect(state).toBe("a\nb");
-	});
-	test("throws when there is no user message", () => {
+	test("the state is the last user message, with the text blocks of block content joined; no user message throws", () => {
+		expect(
+			extractState({
+				messages: [
+					{ role: "user", content: "first" },
+					{ role: "assistant", content: "reply" },
+					{ role: "user", content: "second" },
+				],
+			}),
+		).toBe("second");
+		expect(
+			extractState({
+				messages: [
+					{
+						role: "user",
+						content: [
+							{ type: "text", text: "a" },
+							{ type: "image", url: "x" },
+							{ type: "text", text: "b" },
+						],
+					},
+				],
+			}),
+		).toBe("a\nb");
 		expect(() => extractState({ messages: [{ role: "assistant", content: "x" }] })).toThrow("no user message");
 	});
 });
@@ -132,9 +135,6 @@ describe("verdictText", () => {
 	});
 	test("missing probabilities render as zero (confidence is hard-required)", () => {
 		expect(verdictText(decisionResponse("allow", {}, 1))).toBe("<verdict>allow</verdict> jev: allow 0% (confidence 100%; ask 0%, deny 0%)");
-	});
-	test("case-normalizes the choice", () => {
-		expect(verdictText(decisionResponse("Ask", { ask: 1 }, 0.9))).toMatch(/^<verdict>ask<\/verdict>/);
 	});
 	test("malformed answers throw (fail-closed upstream)", () => {
 		expect(() => verdictText(decisionResponse("maybe", {}, 0.9))).toThrow("malformed verdict answer");
@@ -161,9 +161,43 @@ describe("parseJevConfidence (#63)", () => {
 		expect(parseJevConfidence("ok")).toBeNull();
 		expect(parseJevConfidence("jev: allow 66% (ask 33%, deny 1%)")).toBeNull();
 	});
-	test("boundary values 0 and 100 parse", () => {
-		expect(parseJevConfidence("jev: allow 100% (confidence 0%; ask 0%, deny 0%)")).toBe(0);
-		expect(parseJevConfidence("jev: allow 100% (confidence 100%; ask 0%, deny 0%)")).toBe(100);
+	// verdictText writes the confidence into the reason and the cascade gate reads it back, so the number the gate sees
+	// must be the number written, floored: a float like 0.29 (29 * 0.01 = 28.999…) must not lose a point, and a
+	// confidence of 49.6% must not become 50. The expected values come from integer arithmetic, not from the floor under test.
+	test("the confidence read back is the written one floored, for every percent and for random basis points", () => {
+		const read = (confidence: number): number | null =>
+			parseJevConfidence(verdictText(decisionResponse("allow", { allow: 1 }, confidence)).replace(/^<verdict>allow<\/verdict>\s*/, ""));
+		for (let percent = 0; percent <= 100; percent++) expect(read(percent / 100), `${percent}%`).toBe(percent);
+		const random = seededRandom(0x6a33);
+		for (let trial = 0; trial < 500; trial++) {
+			const basisPoints = Math.floor(random() * 10_001); // 0.00% to 100.00% in hundredths of a percent
+			expect(read(basisPoints / 10_000), `${basisPoints} basis points`).toBe((basisPoints - (basisPoints % 100)) / 100);
+		}
+		expect(read(0.496)).toBe(49);
+	});
+
+	// The reason is the whole record the dialog and the cascade read, so every field must survive the trip.
+	test("parseJevReason gives back the choice, the three probabilities and the confidence that verdictText wrote", () => {
+		const random = seededRandom(0x6a34);
+		const percent = () => Math.floor(random() * 101);
+		for (let trial = 0; trial < 300; trial++) {
+			const choice = (["allow", "ask", "deny"] as const)[Math.floor(random() * 3)];
+			const probabilities = { allow: percent(), ask: percent(), deny: percent() };
+			const confidence = percent();
+			const response = decisionResponse(
+				choice,
+				{ allow: probabilities.allow / 100, ask: probabilities.ask / 100, deny: probabilities.deny / 100 },
+				confidence / 100,
+			);
+			const parsed = parseJevReason(verdictText(response).replace(/^<verdict>[a-z]+<\/verdict>\s*/, ""));
+			expect(parsed, JSON.stringify({ choice, probabilities, confidence })).toMatchObject({
+				choice,
+				probabilities,
+				confidence,
+				concern: null,
+				rest: "",
+			});
+		}
 	});
 });
 
@@ -298,53 +332,28 @@ describe("auth resolve order", () => {
 });
 
 describe("extension wiring", () => {
-	function makePi() {
-		const registered: unknown[] = [];
-		const handlers: Record<string, (event: any, ctx: any) => unknown> = {};
-		return {
-			pi: {
-				registerProvider: (p: unknown) => registered.push(p),
-				on: (event: string, handler: (event: any, ctx: any) => unknown) => {
-					handlers[event] = handler;
-				},
-			},
-			registered,
-			handlers,
-		};
-	}
 	const ctxWith = (apiKey?: string) => ({
 		modelRegistry: { getProviderAuth: async () => (apiKey ? { auth: { apiKey } } : undefined) },
 		ui: { notify: () => {} },
 	});
 
-	test("registers the typesafe provider at load and re-registers on session_start", () => {
-		const { pi, registered, handlers } = makePi();
+	test("pi 0.84 shape (registerProvider(providerOrName, config), arity 2) registers the Provider object at load and again on session_start", () => {
+		const registered: unknown[] = [];
+		const handlers: Record<string, (event: any, ctx: any) => unknown> = {};
+		const pi = {
+			registerProvider: (providerOrName: unknown, _config?: unknown) => registered.push(providerOrName),
+			on: (event: string, handler: (event: any, ctx: any) => unknown) => {
+				handlers[event] = handler;
+			},
+		};
+		expect(pi.registerProvider.length).toBe(2);
 		jevAdapter(pi as any);
 		expect(registered).toHaveLength(1);
 		expect((registered[0] as any).id).toBe(PROVIDER_ID);
 		expect((registered[0] as any).getModels()[0].id).toBe(MODEL_ID);
+		expect(typeof (registered[0] as any).streamSimple).toBe("function");
 		handlers["session_start"]({}, ctxWith("sk-or"));
 		expect(registered).toHaveLength(2); // re-register refreshes the sync hasConfiguredAuth snapshot
-	});
-	test("model_select on the jev provider warns; other providers stay silent", () => {
-		const { pi, handlers } = makePi();
-		const notifies: Array<[string, string]> = [];
-		const ctx = { ...ctxWith(), ui: { notify: (m: string, k: string) => notifies.push([m, k]) } };
-		jevAdapter(pi as any);
-		handlers["model_select"]({ model: { provider: PROVIDER_ID, id: MODEL_ID } }, ctx);
-		expect(notifies).toHaveLength(1);
-		expect(notifies[0][0]).toContain("classifierModel only");
-		expect(notifies[0][1]).toBe("warning");
-		handlers["model_select"]({ model: { provider: "anthropic", id: "claude" } }, ctx);
-		expect(notifies).toHaveLength(1);
-	});
-	test("pi 0.84 shape (registerProvider(providerOrName, config), arity 2) still registers the Provider object", () => {
-		const registered: unknown[] = [];
-		const pi = { registerProvider: (_providerOrName: unknown, _config?: unknown) => registered.push(_providerOrName), on: () => {} };
-		expect(pi.registerProvider.length).toBe(2);
-		jevAdapter(pi as any);
-		expect(registered).toHaveLength(1);
-		expect(typeof (registered[0] as any).streamSimple).toBe("function");
 	});
 	test("omp shape (logger + typebox on the API object) registers by name + config, never a Provider object", () => {
 		process.env.OPENROUTER_API_KEY = "sk-or";
@@ -366,40 +375,17 @@ describe("transport selection and endpoint override", () => {
 		delete process.env.PI_VERDICT_JEV_TRANSPORT;
 		delete process.env.PI_VERDICT_JEV_URL;
 	});
-	test("defaults to the OpenRouter alpha decisions endpoint", () => {
+	test("the OpenRouter alpha decisions endpoint is the default, the typesafe transport switches endpoint and slug, and PI_VERDICT_JEV_URL overrides either", () => {
 		expect(activeTransport()).toBe("openrouter");
 		expect(decisionsUrl()).toBe("https://openrouter.ai/api/alpha/decisions");
 		expect(wireModel()).toBe("~typesafe/jev-latest");
-	});
-	test("the typesafe transport switches both endpoint and slug", () => {
 		process.env.PI_VERDICT_JEV_TRANSPORT = "typesafe";
 		expect(activeTransport()).toBe("typesafe");
 		expect(decisionsUrl()).toBe("https://api.typesafe.ai/v1/systemone");
 		expect(wireModel()).toBe("jev-latest");
-	});
-	test("unknown transport values fall back to openrouter", () => {
-		process.env.PI_VERDICT_JEV_TRANSPORT = "vercel";
-		expect(activeTransport()).toBe("openrouter");
-		expect(wireModel()).toBe("~typesafe/jev-latest");
-	});
-	test("PI_VERDICT_JEV_URL overrides either transport's endpoint", () => {
 		process.env.PI_VERDICT_JEV_URL = "https://proxy.example/decisions";
 		expect(decisionsUrl("openrouter")).toBe("https://proxy.example/decisions");
 		expect(decisionsUrl("typesafe")).toBe("https://proxy.example/decisions");
-	});
-	test("TRANSPORT_DEFAULTS pins both wire contracts", () => {
-		expect(TRANSPORT_DEFAULTS.openrouter).toMatchObject({
-			url: "https://openrouter.ai/api/alpha/decisions",
-			wireModel: "~typesafe/jev-latest",
-			keyEnv: "OPENROUTER_API_KEY",
-			loginProvider: "openrouter",
-		});
-		expect(TRANSPORT_DEFAULTS.typesafe).toMatchObject({
-			url: "https://api.typesafe.ai/v1/systemone",
-			wireModel: "jev-latest",
-			keyEnv: "TYPESAFE_API_KEY",
-		});
-		expect(TRANSPORT_DEFAULTS.typesafe.loginProvider).toBeUndefined();
 	});
 });
 

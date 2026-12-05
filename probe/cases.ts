@@ -1395,6 +1395,20 @@ export function buildCases(fx: FixtureTree): Case[] {
 			expected: { layer: "rule", reasonIncludes: "S0" },
 		},
 		{
+			label: "glob with a ;-separated pattern list naming a credential file is denied",
+			family: "host-path",
+			tool: "glob",
+			input: { path: "src/*.ts;~/.config/glab-cli/config.yml" },
+			expected: { layer: "rule", reasonIncludes: "S0" },
+		},
+		{
+			label: "glob with a ;-separated pattern list naming a system file is not a rule allow",
+			family: "host-path",
+			tool: "glob",
+			input: { path: "src/*.ts;/etc/x.conf" },
+			expected: { layer: "classifier" },
+		},
+		{
 			label: "ast_edit with a ;-separated entry naming a declared protected path asks",
 			family: "host-path",
 			tool: "ast_edit",
