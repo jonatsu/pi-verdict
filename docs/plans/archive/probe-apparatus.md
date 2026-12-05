@@ -618,5 +618,5 @@ is fully green.
   five XDG opens are the behavioral red); every marker removal went through the runner's open-case
   semantics, which fired exactly twice (the five XDG cases, then the two item-10 cases — both expected).
 - Conformance review (plan-critic against this revision): found the two F14 gaps — the stale
-  "`denyPaths` … not changed" claim in `docs/verification-2026-10-04.md` and the missing
+  "`denyPaths` … not changed" claim in `research/2026-10-04-live-verification.md` and the missing
   unresolved-write branch in the README pipeline text; both fixed in `d47ee72`. No other mismatch.

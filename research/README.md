@@ -33,6 +33,10 @@ These are dated records, not documentation of current behavior. Each note descri
 
 - `2026-12-05-test-suite-audit.md`: each test group judged against the testing bar, backed by a mutation run over 12 gate modules, with the home-directory and timer findings and a proposed split. Cited by `TODO.md`.
 
+## Live checks
+
+- `2026-10-04-live-verification.md`: a live check of the gate at `v0.16.0-fork.2` on omp 18.5.1. It traces claims made before v0.17.0. Cited by `AGENTS.md` and `docs/README.md`.
+
 ## Simulations
 
 These need the original author's private data and cannot be re-run from this repository.

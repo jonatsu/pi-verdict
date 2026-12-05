@@ -29,7 +29,7 @@ Judge every change by these goals, set by the user; work that serves none of the
 - Read before changing host imports, dialog mouse handling or the status widget: [docs/host-contract.md](docs/host-contract.md).
 - Read before adding a probe case: [probe/README.md](probe/README.md); [docs/coverage.md](docs/coverage.md) is generated from it.
 - Read before filing or triaging an issue: [issue tracker](docs/agents/issue-tracker.md), [triage labels](docs/agents/triage-labels.md), [domain docs](docs/agents/domain.md).
-- Read when tracing a claim made before v0.17.0: [docs/verification-2026-10-04.md](docs/verification-2026-10-04.md), a dated record.
+- Read when tracing a claim made before v0.17.0: [research/2026-10-04-live-verification.md](research/2026-10-04-live-verification.md), a dated record.
 
 ## Agent Rules (YOU MUST)
 

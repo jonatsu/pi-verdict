@@ -26,4 +26,4 @@ what it does and how to install it. This page says which document to open next.
 - [../probe/README.md](../probe/README.md): the case table that asserts which layer decides a call. Read it before you add a probe case.
 - [coverage.md](coverage.md): the probe's case table as a generated report. Read it to see which behavior has a case. Do not edit it; `bun run coverage` regenerates it.
 - [../research/README.md](../research/README.md): dated research notes on the hosts, other projects and classifier models. Read them when an ADR cites one.
-- [verification-2026-10-04.md](verification-2026-10-04.md): a dated record of one live verification. Read it only to trace a claim made before v0.17.0.
+- [../research/2026-10-04-live-verification.md](../research/2026-10-04-live-verification.md): a dated record of one live verification. Read it only to trace a claim made before v0.17.0.
