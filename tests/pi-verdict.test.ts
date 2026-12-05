@@ -9807,7 +9807,7 @@ describe("graded recursive delete (ADR-0013)", () => {
 	test("a delete strictly inside the project or a temp directory reaches the classifier", async () => {
 		await reachesClassifier(`${RM} build`);
 		await reachesClassifier(`${RM} ./build/`);
-		await reachesClassifier(`${RM} /tmp/pv-scratch-x`);
+		await reachesClassifier(`${RM} ${os.tmpdir()}/pv-scratch-x`);
 		await reachesClassifier(`rm '-rf' build`);
 		await reachesClassifier("rm --rec build");
 	});
@@ -9963,10 +9963,10 @@ describe("graded recursive delete (ADR-0013)", () => {
 	});
 
 	test("a missing followed path is unreadable when another command runs first", async () => {
-		await denies(`l''n -s ~ /tmp/pv-made && ${RM} /tmp/pv-made/`, "rm-unreadable-target");
-		await denies(`cp -s ~ /tmp/pv-made2; ${RM} /tmp/pv-made2/x`, "rm-unreadable-target");
-		await reachesClassifier(`${RM} /tmp/pv-missing-dir/`);
-		await reachesClassifier(`${RM} /tmp/pv-missing-dir/ && true`);
+		await denies(`l''n -s ~ ${os.tmpdir()}/pv-made && ${RM} ${os.tmpdir()}/pv-made/`, "rm-unreadable-target");
+		await denies(`cp -s ~ ${os.tmpdir()}/pv-made2; ${RM} ${os.tmpdir()}/pv-made2/x`, "rm-unreadable-target");
+		await reachesClassifier(`${RM} ${os.tmpdir()}/pv-missing-dir/`);
+		await reachesClassifier(`${RM} ${os.tmpdir()}/pv-missing-dir/ && true`);
 	});
 
 	test("rm --r and --re are recursive", async () => {
