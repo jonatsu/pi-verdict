@@ -22,17 +22,23 @@ export function projectRootOf(configPath: string): string {
 }
 
 /** Exact-root match only, never subtrees */
-export function rootIn(root: string, list: string[]): boolean {
+export function rootIn(root: string, list: readonly string[]): boolean {
 	const rootForms = baseForms(root);
 	return list.some((t) => baseForms(t).some((tf) => rootForms.some((rf) => samePath(tf, rf))));
 }
 
-interface TrustStore {
-	trusted: string[];
-	untrusted: string[];
-	hashes: Record<string, string>;
-	error: string | null;
+interface TrustLists {
+	readonly trusted: readonly string[];
+	readonly untrusted: readonly string[];
+	readonly hashes: Readonly<Record<string, string>>;
 }
+
+/** The trust store as read. A `damaged` store carries the lists that could be read (an unreadable file leaves
+ *  them empty), so a root the user refused stays refused; `error` says what was wrong. */
+export type TrustStore = (TrustLists & { readonly status: "ok" }) | (TrustLists & { readonly status: "damaged"; readonly error: string });
+
+/** Whether a trust decision was saved. */
+export type TrustRecordResult = { readonly kind: "recorded" } | { readonly kind: "failed"; readonly error: string };
 
 /** sha256 of a file's bytes, or null when it cannot be read. */
 function hashFile(p: string): string | null {
@@ -46,23 +52,22 @@ function hashFile(p: string): string | null {
 /** Reads the trust store of `agentDir`, the global agent directory when none is given; a missing file is an empty store. */
 export function readTrustStore(agentDir: string = agentDirPath()): TrustStore {
 	const p = trustStorePath(agentDir);
-	if (!fs.existsSync(p)) return { trusted: [], untrusted: [], hashes: {}, error: null };
+	if (!fs.existsSync(p)) return { status: "ok", trusted: [], untrusted: [], hashes: {} };
 	const read = readJsonObject(p);
 	if (read.kind !== "object") {
 		const why = read.kind === "unreadable" ? read.detail : "top level must be a JSON object";
-		return { trusted: [], untrusted: [], hashes: {}, error: `trust file unreadable: ${why} (${p})` };
+		return { status: "damaged", trusted: [], untrusted: [], hashes: {}, error: `trust file unreadable: ${why} (${p})` };
 	}
-	let error: string | null = null;
 	const obj = read.value;
-	const list = (key: "trusted" | "untrusted"): string[] => {
+	const list = (key: "trusted" | "untrusted"): { paths: string[]; error: string | null } => {
 		const v = obj[key];
-		if (v === undefined) return [];
-		if (!Array.isArray(v)) {
-			error ??= `trust file ${key}: must be an array of paths (${p})`;
-			return [];
-		}
-		return v.flatMap((x) => (typeof x === "string" && x.trim() ? [path.resolve(x.trim())] : []));
+		if (v === undefined) return { paths: [], error: null };
+		if (!Array.isArray(v)) return { paths: [], error: `trust file ${key}: must be an array of paths (${p})` };
+		return { paths: v.flatMap((x) => (typeof x === "string" && x.trim() ? [path.resolve(x.trim())] : [])), error: null };
 	};
+	const trusted = list("trusted");
+	const untrusted = list("untrusted");
+	const error = trusted.error ?? untrusted.error;
 	const hashes: Record<string, string> = {};
 	const rawHashes = obj.hashes;
 	if (isRecord(rawHashes)) {
@@ -70,7 +75,8 @@ export function readTrustStore(agentDir: string = agentDirPath()): TrustStore {
 			if (typeof v === "string" && v) hashes[path.resolve(k)] = v;
 		}
 	}
-	return { trusted: list("trusted"), untrusted: list("untrusted"), hashes, error };
+	const lists = { trusted: trusted.paths, untrusted: untrusted.paths, hashes };
+	return error === null ? { status: "ok", ...lists } : { status: "damaged", ...lists, error };
 }
 
 /** Trust state for a project root whose override config sits at `configPath`.
@@ -86,16 +92,15 @@ export function projectTrustState(root: string, configPath: string, store: Trust
 }
 
 /** Persist a trust decision for a project root (and, for "trusted", the approved
- *  override's content hash). Returns an error message, or null on success.
- *  A damaged file is never overwritten (the user may have hand-edited it). */
+ *  override's content hash). A damaged file is never overwritten (the user may have hand-edited it). */
 export function recordTrust(
 	root: string,
 	decision: "trusted" | "untrusted",
 	configPath: string | null = null,
 	agentDir: string = agentDirPath(),
-): string | null {
+): TrustRecordResult {
 	const store = readTrustStore(agentDir);
-	if (store.error !== null) return store.error;
+	if (store.status === "damaged") return { kind: "failed", error: store.error };
 	const key = path.resolve(root);
 	const trusted = store.trusted.filter((e) => !rootIn(root, [e]));
 	const untrusted = store.untrusted.filter((e) => !rootIn(root, [e]));
@@ -113,7 +118,7 @@ export function recordTrust(
 		fs.mkdirSync(path.dirname(p), { recursive: true });
 		fs.writeFileSync(p, JSON.stringify({ trusted, untrusted, hashes }, null, 2) + "\n");
 	} catch (err) {
-		return `could not write ${p}: ${errorMessage(err)}`;
+		return { kind: "failed", error: `could not write ${p}: ${errorMessage(err)}` };
 	}
-	return null;
+	return { kind: "recorded" };
 }

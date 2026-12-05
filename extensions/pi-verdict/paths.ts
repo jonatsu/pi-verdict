@@ -56,6 +56,46 @@ export const MAX_WALKED_PATH_LENGTH = 4096;
 /** Symlink-expansion budget for kernelWalk: a chain deeper than this is unresolvable, not walked. */
 const SYMLINK_HOP_BUDGET = 8;
 
+/** What `kernelWalk` found: the spelling the kernel opens, no walk (the spelling needs none, or is no path),
+ *  or a spelling the walk cannot resolve (a symlink loop, an unreadable link target, too many hops). */
+export type KernelWalk =
+	| { readonly kind: "resolved"; readonly path: string }
+	| { readonly kind: "unwalked" }
+	| { readonly kind: "unresolvable" };
+
+const UNWALKED: KernelWalk = { kind: "unwalked" };
+const UNRESOLVABLE: KernelWalk = { kind: "unresolvable" };
+
+/** The spelling a walk resolved to, or null when it has none: no walk ran, or the walk is unresolvable. */
+export function resolvedPath(walk: KernelWalk): string | null {
+	switch (walk.kind) {
+		case "resolved":
+			return walk.path;
+		case "unwalked":
+		case "unresolvable":
+			return null;
+		default: {
+			const unhandled: never = walk;
+			return unhandled;
+		}
+	}
+}
+
+/** Whether the spelling's target is unknowable, so a write to it must fail closed. */
+export function isUnresolvable(walk: KernelWalk): boolean {
+	switch (walk.kind) {
+		case "unresolvable":
+			return true;
+		case "resolved":
+		case "unwalked":
+			return false;
+		default: {
+			const unhandled: never = walk;
+			return unhandled;
+		}
+	}
+}
+
 /** Kernel-faithful walk of a spelling a host may open verbatim:
  *  symlinked components are resolved as the path descends and `..` applies to the already-resolved
  *  parent, unlike path.resolve's lexical collapse. omp's file tools return an *absolute* input to the
@@ -68,17 +108,16 @@ const SYMLINK_HOP_BUDGET = 8;
  *  Per component: realpath success advances; on failure lstat decides — a symlink expands via
  *  readlink (`SYMLINK_HOP_BUDGET`; exceeding marks the spelling unresolved), an existing non-link
  *  or a missing final component keeps the lexical candidate. A looping or unreadable link target
- *  returns `resolved: null` with `unresolved: true` — writes must fail closed there
- *  (kernelUnresolved). Expands `~` as `expandTilde` does and caps length so a content-sized argument is not
- *  walked as a path. */
-export function kernelWalk(rawPath: string, cwd: string): { resolved: string | null; unresolved: boolean } {
-	if (!rawPath || rawPath.length > MAX_WALKED_PATH_LENGTH) return { resolved: null, unresolved: false };
+ *  is `unresolvable` — writes must fail closed there. Expands `~` as `expandTilde` does and caps length
+ *  so a content-sized argument is not walked as a path. */
+export function kernelWalk(rawPath: string, cwd: string): KernelWalk {
+	if (!rawPath || rawPath.length > MAX_WALKED_PATH_LENGTH) return UNWALKED;
 	const expanded = expandTilde(rawPath);
 	if (!expanded.includes("..")) {
 		try {
-			if (!fs.lstatSync(path.resolve(cwd, expanded)).isSymbolicLink()) return { resolved: null, unresolved: false };
+			if (!fs.lstatSync(path.resolve(cwd, expanded)).isSymbolicLink()) return UNWALKED;
 		} catch {
-			return { resolved: null, unresolved: false };
+			return UNWALKED;
 		}
 	}
 	const absolute = path.isAbsolute(expanded);
@@ -116,10 +155,10 @@ export function kernelWalk(rawPath: string, cwd: string): { resolved: string | n
 		try {
 			target = fs.readlinkSync(candidate);
 		} catch {
-			return { resolved: null, unresolved: true };
+			return UNRESOLVABLE;
 		}
 		hops++;
-		if (hops > SYMLINK_HOP_BUDGET) return { resolved: null, unresolved: true };
+		if (hops > SYMLINK_HOP_BUDGET) return UNRESOLVABLE;
 		if (path.isAbsolute(target)) {
 			resolved = path.parse(target).root;
 			parts.unshift(...target.slice(path.parse(target).root.length).split(SPLIT_PATH_SEPS));
@@ -127,7 +166,7 @@ export function kernelWalk(rawPath: string, cwd: string): { resolved: string | n
 			parts.unshift(...target.split(SPLIT_PATH_SEPS));
 		}
 	}
-	return { resolved, unresolved: false };
+	return { kind: "resolved", path: resolved };
 }
 
 /** Kernel-faithful forms (floor + self-protection tier, #20): the walk result passed through the
@@ -135,7 +174,7 @@ export function kernelWalk(rawPath: string, cwd: string): { resolved: string | n
  *  unresolvable walk contributes nothing. The self-protection helpers share this derivation;
  *  classifyPath consumes the walk result directly so one walk feeds forms + the fail-closed flag. */
 export function kernelForms(rawPath: string, cwd: string): string[] {
-	const { resolved } = kernelWalk(rawPath, cwd);
+	const resolved = resolvedPath(kernelWalk(rawPath, cwd));
 	return resolved === null ? [] : rebuiltForms(resolved);
 }
 
@@ -145,7 +184,7 @@ export function kernelForms(rawPath: string, cwd: string): string[] {
  *  base tier) or the walk is skipped/unresolvable. */
 export function kernelPath(rawPath: string, cwd: string): string | null {
 	if (!rawPath.includes("..")) return null;
-	return kernelWalk(rawPath, cwd).resolved;
+	return resolvedPath(kernelWalk(rawPath, cwd));
 }
 
 /** Case-insensitive filesystems (default macOS APFS, Windows) compare path strings

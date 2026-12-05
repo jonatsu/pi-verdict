@@ -1,4 +1,14 @@
-import { codeText, multiTargetDetailSuffix, type ToolAccess, toolAccess, userRuleTargets } from "./access.ts";
+import {
+	codeText,
+	gradedTargets,
+	isGlobbed,
+	isOpaque,
+	multiTargetDetailSuffix,
+	type ObservingAccess,
+	type ToolAccess,
+	toolAccess,
+	userRuleTargets,
+} from "./access.ts";
 import { ACTION_LINE_MAX_CHARS, actionCallLine } from "./action-line.ts";
 import { allowAdmits } from "./allow-guard.ts";
 import { allowOperandsAdmit } from "./allow-operands.ts";
@@ -16,7 +26,7 @@ import { PY_EVAL_LANGUAGE, pyEvalShellLines } from "./py-cells.ts";
 import type { CallPredicate } from "./redaction.ts";
 import { secretReads } from "./secret-reads.ts";
 import { type ProtectedSet, selfProtectCheck } from "./self-protection.ts";
-import { classifyBash, classifyPyShellLines, type FloorHit, type FloorLift, type RuleResult } from "./shell.ts";
+import { carriedAskOf, classifyBash, classifyPyShellLines, type FloorHit, type FloorLift, type RuleResult } from "./shell.ts";
 import type { ShellState } from "./shell-state.ts";
 import { classifyReads, classifyWrites, type HostKind, isDeviceUrl } from "./target-grade.ts";
 
@@ -105,7 +115,7 @@ function readCall(toolName: string, input: Record<string, unknown>, ctx: RuleCon
 		access.direction === "observing" && toolName === "read" && access.reads.some((t) => readMayRelocate(t, ctx.commandCwd));
 	// On omp a device URL is the floor's to grade only through the `read` and `write` transports omp
 	// drives devices with; any other tool naming one is held back like every internal URL.
-	const internalUrl = [...access.gradedReads, ...access.gradedWrites]
+	const internalUrl = gradedTargets(access)
 		.filter(isHostInternalUrl)
 		.some((t) =>
 			ctx.host === "omp" && isDeviceUrl(t) ? !DEVICE_TRANSPORTS.has(toolName) : access.direction === "observing" || toolName === "ast_edit",
@@ -120,8 +130,8 @@ function readCall(toolName: string, input: Record<string, unknown>, ctx: RuleCon
 		vouchable:
 			ctx.commandCwdExact &&
 			!ctx.policyDegraded &&
-			!access.globbed &&
-			!access.opaque &&
+			!isGlobbed(access) &&
+			!isOpaque(access) &&
 			!relocatable &&
 			!internalUrl &&
 			commandIsText(toolName, input),
@@ -154,21 +164,25 @@ function gradeBase(call: RuleCall, ctx: RuleContext): RuleResult {
 			reads: (text) => gradeSecretReads(text, ctx, directories),
 		});
 	}
-	if (access.direction === "mutating") {
-		// Opaque calls have nothing for classifyWrites to grade; their own ask fires below,
-		// after the deny-side layers and the tools exemption get first look.
-		return access.opaque ? { verdict: "gray" } : classifyWrites(access.gradedWrites, ctx.commandCwd, floorOn, ctx.host, overrides);
+	switch (access.direction) {
+		case "mutating":
+			// Opaque calls have nothing for classifyWrites to grade; their own ask fires below,
+			// after the deny-side layers and the tools exemption get first look.
+			return access.opaque ? { verdict: "gray" } : classifyWrites(access.gradedWrites, ctx.commandCwd, floorOn, ctx.host, overrides);
+		case "observing":
+			return classifyReads(observedTargets(access, ctx.commandCwd), ctx.commandCwd, floorOn, ctx.host, overrides);
+		case "unknown": {
+			if (pythonCell(input, access) === null) return { verdict: "gray", reason: `tool not covered by built-in rules: ${toolName}` };
+			// The bash floor grades only the shell lines of a Python cell: its rules are written for
+			// commands, so the code text itself never reaches them.
+			const lines = shellText(toolName, input, access);
+			return lines ? classifyPyShellLines(lines, floorOn, shellLift(ctx, lines)) : { verdict: "gray" };
+		}
+		default: {
+			const unhandled: never = access;
+			return unhandled;
+		}
 	}
-	if (access.direction === "observing") {
-		return classifyReads(observedTargets(access, ctx.commandCwd), ctx.commandCwd, floorOn, ctx.host, overrides);
-	}
-	if (pythonCell(input, access) !== null) {
-		// The bash floor grades only the shell lines of a Python cell: its rules are written for
-		// commands, so the code text itself never reaches them.
-		const lines = shellText(toolName, input, access);
-		return lines ? classifyPyShellLines(lines, floorOn, shellLift(ctx, lines)) : { verdict: "gray" };
-	}
-	return { verdict: "gray", reason: `tool not covered by built-in rules: ${toolName}` };
 }
 
 /** The secret files a shell command reads (ADR-0014). Fails closed: a grading that throws denies the call, so
@@ -227,13 +241,13 @@ function shellLift(ctx: RuleContext, command: string): FloorLift {
  *  code-loading asks, so a user deny or a declared protected path still decides first. It reads the
  *  floor's grade before any target shape turned it gray, so the softened ask survives that. */
 function softenedFloorAsk(baseGrade: RuleResult): RuleResult | null {
-	const softened = baseGrade.carriedAsk;
+	const softened = carriedAskOf(baseGrade);
 	if (softened === undefined) return null;
 	return { verdict: "ask", reason: `${softened.reason} (softened to an ask by floorOverrides)`, askSource: "rule", rule: softened.rule };
 }
 
 /** Returns an observing call's read targets; a pathless one reads the cwd. */
-function observedTargets(access: ToolAccess, cwd: string): string[] {
+function observedTargets(access: ObservingAccess, cwd: string): readonly string[] {
 	return access.gradedReads.length > 0 ? access.gradedReads : [cwd];
 }
 
@@ -257,7 +271,7 @@ function withholdFloorAllow(grade: RuleResult, call: RuleCall, ctx: RuleContext)
 	// A glob target names files the prefix grade cannot see; the deny-side layers still run on the
 	// prefix. `glob` alone only lists names, so it keeps the allow while everything it can reach
 	// stays inside the project.
-	if (access.globbed && !(toolName === "glob" && globStaysInProject(access.gradedReads, ctx.commandCwd)))
+	if (isGlobbed(access) && !(toolName === "glob" && globStaysInProject(gradedTargets(access), ctx.commandCwd)))
 		return { verdict: "gray", reason: "path contains glob metacharacters (not graded as a literal path)" };
 	return grade;
 }
@@ -267,7 +281,7 @@ function withholdFloorAllow(grade: RuleResult, call: RuleCall, ctx: RuleContext)
  *  allow target. An internal URL is also a deny target as written, because its path form collapses `//`. */
 function userDeny(call: RuleCall, ctx: RuleContext): RuleResult | null {
 	const { access, targets } = call;
-	const urls = access.direction === "unknown" ? [] : [...access.gradedReads, ...access.gradedWrites].filter(isHostInternalUrl);
+	const urls = access.direction === "unknown" ? [] : gradedTargets(access).filter(isHostInternalUrl);
 	const code = codeText(access);
 	const denyTargets = [...targets, ...urls, ...(code !== null ? [code] : [])];
 	for (const re of ctx.userRules.deny) {
@@ -385,12 +399,12 @@ function commandAdmitted(toolName: string, command: string, ctx: RuleContext): b
  *  condition as a user `allow` rule. An eval cell is never exempt, because its code can do anything a
  *  command can. */
 function toolsExemption(call: RuleCall, ctx: RuleContext): RuleResult | null {
-	if (!ctx.userRules.tools.includes(call.toolName) || call.access.kind === "code" || !call.vouchable) return null;
+	if (!ctx.userRules.tools.includes(call.toolName) || codeText(call.access) !== null || !call.vouchable) return null;
 	return { verdict: "allow", reason: "user tools allow rule", rule: "user-tools" };
 }
 
 /** Asks on a known mutating call whose payload names no target; an unknown tool is never opaque. */
 function opaqueAsk(call: RuleCall, _ctx: RuleContext): RuleResult | null {
-	if (call.access.direction !== "mutating" || !call.access.opaque) return null;
+	if (!isOpaque(call.access)) return null;
 	return { verdict: "ask", reason: "mutating call with no extractable target", askSource: "rule", rule: "opaque" };
 }

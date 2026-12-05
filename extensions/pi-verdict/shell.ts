@@ -330,26 +330,70 @@ export function gitPushForce(command: string): boolean {
 	return ruleHits(GIT_PUSH_FORCE_RULE, command, "words");
 }
 
-type RuleVerdict = "allow" | "deny" | "gray" | "ask";
-export interface RuleResult {
-	verdict: RuleVerdict;
-	reason?: string;
+/** A floor deny that a `floorOverrides` entry softened to an ask, which the rule layer raises after the protected-path asks. */
+export interface CarriedAsk {
+	readonly rule: string;
+	readonly reason: string;
+}
+
+/** The rule layer lets the call through. */
+export interface AllowResult {
+	readonly verdict: "allow";
+	readonly reason?: string;
+	/** A short id of the rule that decided, kept in the audit: the rule-verdict record of an allow or deny,
+	 *  the full record of an ask. It never holds a path or other text from the call. */
+	readonly rule?: string;
+	/** The floor rules a `floorOverrides` entry lifted for this call (ADR-0013), for the audit. */
+	readonly overridden?: readonly string[];
+	readonly carriedAsk?: CarriedAsk;
+}
+
+/** The rule layer refuses the call. */
+export interface DenyResult {
+	readonly verdict: "deny";
+	readonly reason: string;
+	/** See `AllowResult.rule`. */
+	readonly rule?: string;
+	/** See `AllowResult.overridden`. */
+	readonly overridden?: readonly string[];
+	/** Set only by selfProtectCheck: this deny is not exempted by autoDeny:false. */
+	readonly selfProtect?: true;
+}
+
+/** The rule layer asks the user, and no model may answer. */
+export interface AskResult {
+	readonly verdict: "ask";
+	readonly reason: string;
+	/** See `AllowResult.rule`. */
+	readonly rule?: string;
+	/** See `AllowResult.overridden`. */
+	readonly overridden?: readonly string[];
 	/** UI-only plaintext (e.g. the matched protected path). Never reaches the agent
 	 *  context: block reasons and notifications travel back to the model, so only the
 	 *  local confirm dialog may show it (ADR-0002 story: zero path plaintext leaves the machine). */
-	detail?: string;
-	/** Set only by selfProtectCheck: this deny is not exempted by autoDeny:false. */
-	selfProtect?: true;
-	/** Named only on verdict:"ask": which rule-layer ask this is. Every producer names its own
-	 *  source; an unset value maps to "protected-path". */
-	askSource?: "protected-path" | "rule";
-	/** A short id of the rule that decided, kept in the audit: the rule-verdict record of an allow or deny,
-	 *  the full record of an ask. It never holds a path or other text from the call. */
-	rule?: string;
-	/** The floor rules a `floorOverrides` entry lifted for this call (ADR-0013), for the audit. */
-	overridden?: readonly string[];
-	/** A floor deny an override softened to an ask; the rule layer raises it after the protected-path asks. */
-	carriedAsk?: { readonly rule: string; readonly reason: string };
+	readonly detail?: string;
+	/** Which rule-layer ask this is. Every producer names its own source; an unset value maps to "protected-path". */
+	readonly askSource?: "protected-path" | "rule";
+}
+
+/** No rule decides the call, so it goes to the user rules and the classifier. */
+export interface GrayResult {
+	readonly verdict: "gray";
+	readonly reason?: string;
+	/** See `AllowResult.overridden`. */
+	readonly overridden?: readonly string[];
+	readonly carriedAsk?: CarriedAsk;
+}
+
+/** What the rule layer decides for a call; each variant carries only the fields it uses. */
+export type RuleResult = AllowResult | DenyResult | AskResult | GrayResult;
+
+/** What grading a file target can decide: the path layers never ask. */
+export type PathGrade = AllowResult | DenyResult | GrayResult;
+
+/** The ask a `floorOverrides` entry softened out of a floor deny, which only an allow or gray grade carries. */
+export function carriedAskOf(grade: RuleResult): CarriedAsk | undefined {
+	return grade.verdict === "allow" || grade.verdict === "gray" ? grade.carriedAsk : undefined;
 }
 
 /** Cap the danger-regex matching input: the prefix-consuming character
@@ -368,7 +412,7 @@ const NO_LIFT: FloorLift = () => null;
 /** The floor rules an override lifted while one call was graded: the first softened to an ask, and the ids
  *  of all of them for the audit. */
 export class LiftedRules {
-	private ask: RuleResult["carriedAsk"];
+	private ask: CarriedAsk | undefined;
 	private readonly ids: string[] = [];
 
 	add(rule: string, reason: string, action: "off" | "ask"): void {
@@ -377,7 +421,7 @@ export class LiftedRules {
 	}
 
 	/** Returns the grade with the lifted rules attached; a grade with none passes unchanged. */
-	onto(grade: RuleResult): RuleResult {
+	onto<T extends AllowResult | GrayResult>(grade: T): T {
 		if (this.ids.length === 0) return grade;
 		return { ...grade, overridden: this.ids, ...(this.ask ? { carriedAsk: this.ask } : {}) };
 	}

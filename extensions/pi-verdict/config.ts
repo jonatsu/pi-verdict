@@ -4,7 +4,7 @@ import { findProjectConfig, userConfigPath } from "./agent-dir.ts";
 import { type CommandRuleSet, loadCommandRules, NO_COMMAND_RULES } from "./command-rules.ts";
 import { type FloorOverrides, NO_OVERRIDES, parseFloorOverrides } from "./floor-overrides.ts";
 import { DEFAULT_TOGGLE_SHORTCUT, resolveToggleShortcut } from "./toggle-shortcut.ts";
-import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "./trust.ts";
+import { projectRootOf, projectTrustState, readTrustStore, rootIn, type TrustStore } from "./trust.ts";
 import { errorMessage, isRecord, readJsonObject } from "./untyped.ts";
 
 // ============================================================================
@@ -360,12 +360,7 @@ interface ProjectOverlay {
 
 /** Whether the project at `root` is trusted: a stored decision bound to the file's hash (a stale override
  *  re-prompts instead of applying), or the root the user trusted for this session. */
-function isProjectTrusted(
-	root: string,
-	projectFile: string,
-	store: ReturnType<typeof readTrustStore>,
-	sessionTrustedRoot: string | null,
-): boolean {
+function isProjectTrusted(root: string, projectFile: string, store: TrustStore, sessionTrustedRoot: string | null): boolean {
 	return projectTrustState(root, projectFile, store) === "trusted" || (sessionTrustedRoot !== null && rootIn(root, [sessionTrustedRoot]));
 }
 
@@ -411,7 +406,7 @@ function applyProjectOverride(
 	if (!projectFile) return { raw: user, project: null, commandRules: undefined };
 	const root = projectRootOf(projectFile);
 	const store = readTrustStore(where.agentDir);
-	if (store.error) report.note(store.error);
+	if (store.status === "damaged") report.note(store.error);
 	const trusted = isProjectTrusted(root, projectFile, store, where.sessionTrustedRoot);
 	const unapplied: ProjectOverlay = { raw: user, project: { path: projectFile, trusted, applied: false }, commandRules: undefined };
 	if (!trusted) return unapplied;

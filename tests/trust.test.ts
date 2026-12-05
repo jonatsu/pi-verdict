@@ -82,6 +82,19 @@ describe("project trust prompt", () => {
 		});
 	});
 
+	test("a damaged trust store still refuses a root its readable untrusted list names", async () => {
+		await withProject(async (h, dir) => {
+			fs.mkdirSync(path.dirname(TRUST_FILE()), { recursive: true });
+			const damaged = JSON.stringify({ trusted: 5, untrusted: [dir] });
+			fs.writeFileSync(TRUST_FILE(), damaged);
+			await start(h);
+			expect((h as any).selects).toBe(0); // the root is refused, so there is nothing to ask
+			expect(await applied(h)).toBe(false);
+			expect(h.notifies.some(([m]) => m.includes("trust file trusted: must be an array"))).toBe(true);
+			expect(fs.readFileSync(TRUST_FILE(), "utf8")).toBe(damaged); // a damaged store is never rewritten
+		});
+	});
+
 	test("headless: no prompt, config ignored", async () => {
 		await withProject(async (h) => {
 			h.ctx.hasUI = false;

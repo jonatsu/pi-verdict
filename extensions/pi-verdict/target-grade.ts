@@ -1,7 +1,7 @@
 import { isOmpHost } from "../jev-adapter.ts";
 import { classifyPath, type PathGradeOptions } from "./floor.ts";
 import { type FloorOverrides, NO_OVERRIDES } from "./floor-overrides.ts";
-import type { RuleResult } from "./shell.ts";
+import { type AllowResult, carriedAskOf, type GrayResult, type PathGrade } from "./shell.ts";
 
 // ============================================================================
 // Target grading: omp `xd://` devices by device, every other target by path sensitivity
@@ -40,8 +40,8 @@ export function isDeviceUrl(target: string): boolean {
  *  that runs host code directly, a URL the host rejects, or a name outside `PLAIN_DEVICE_NAME` (which
  *  URL parsing may rewrite into an excluded device) stays gray for the classifier
  *  (research/2026-10-25-xd-device-dispatch.md, ADR-0009). */
-function classifyDeviceUrl(rawPath: string, access: PathGradeOptions["access"]): RuleResult {
-	const gray: RuleResult = { verdict: "gray", reason: "host tool device URL, not a file path" };
+function classifyDeviceUrl(rawPath: string, access: PathGradeOptions["access"]): PathGrade {
+	const gray: GrayResult = { verdict: "gray", reason: "host tool device URL, not a file path" };
 	const target = DEVICE_TARGET.exec(rawPath);
 	if (target === null) return gray;
 	const [, name, topic] = target;
@@ -53,7 +53,7 @@ function classifyDeviceUrl(rawPath: string, access: PathGradeOptions["access"]):
 /** Grades one target: an `xd://` URL on omp by its device, everything else by its path. Off omp an `xd://`
  *  target is a relative path to pi, so its path grade stands, but its allow turns gray: a missed omp
  *  detection must not turn a device write into a silent in-project allow. */
-function gradeTarget(rawPath: string, cwd: string, how: PathGradeOptions, host: HostKind): RuleResult {
+function gradeTarget(rawPath: string, cwd: string, how: PathGradeOptions, host: HostKind): PathGrade {
 	if (!isDeviceUrl(rawPath)) return classifyPath(rawPath, cwd, how);
 	if (host === "omp") return classifyDeviceUrl(rawPath, how.access);
 	const grade = classifyPath(rawPath, cwd, how);
@@ -67,18 +67,18 @@ function gradeTarget(rawPath: string, cwd: string, how: PathGradeOptions, host: 
  *  target sits in-cwd; any remaining S2/outside-cwd target grades gray.
  *  A single target gets exactly its `classifyPath` verdict; this only combines N results. */
 export function classifyWrites(
-	targets: string[],
+	targets: readonly string[],
 	cwd: string,
 	floorOn: boolean,
 	host: HostKind,
 	overrides: FloorOverrides = NO_OVERRIDES,
-): RuleResult {
+): PathGrade {
 	const results = targets.map((t) => gradeTarget(t, cwd, { access: "write", floorOn, overrides }, host));
 	const deny = results.find((r) => r.verdict === "deny");
 	if (deny) return deny;
 	if (results.every((r) => r.verdict === "allow"))
 		return withLifted({ verdict: "allow", rule: sharedRule(results, "path-write") }, results);
-	const gray = results.find((r) => r.verdict === "gray");
+	const gray = results.find(isGray);
 	return withLifted(gray ?? { verdict: "gray", reason: `write outside project directory (CWD): ${targets.join(", ")}` }, results);
 }
 
@@ -86,30 +86,35 @@ export function classifyWrites(
  *  beats allow) so a list-split part cannot silently evade the floor either
  *  (over-extraction is the safe direction on both sides). */
 export function classifyReads(
-	targets: string[],
+	targets: readonly string[],
 	cwd: string,
 	floorOn: boolean,
 	host: HostKind,
 	overrides: FloorOverrides = NO_OVERRIDES,
-): RuleResult {
+): PathGrade {
 	if (targets.length === 0) return { verdict: "allow", rule: "path-read" };
 	const results = targets.map((t) => gradeTarget(t, cwd, { access: "read", floorOn, overrides }, host));
 	const deny = results.find((r) => r.verdict === "deny");
 	if (deny) return deny;
-	const gray = results.find((r) => r.verdict === "gray");
+	const gray = results.find(isGray);
 	return withLifted(gray ?? { verdict: "allow", rule: sharedRule(results, "path-read") }, results);
 }
 
+function isGray(grade: PathGrade): grade is GrayResult {
+	return grade.verdict === "gray";
+}
+
 /** The rule id every target's allow shares, such as `device` for an omp device URL, else `fallback`. */
-function sharedRule(results: readonly RuleResult[], fallback: string): string {
-	const first = results[0]?.rule;
-	return first !== undefined && results.every((r) => r.rule === first) ? first : fallback;
+function sharedRule(results: readonly PathGrade[], fallback: string): string {
+	const ruleOf = (grade: PathGrade): string | undefined => (grade.verdict === "gray" ? undefined : grade.rule);
+	const first = results[0] === undefined ? undefined : ruleOf(results[0]);
+	return first !== undefined && results.every((r) => ruleOf(r) === first) ? first : fallback;
 }
 
 /** Returns a combined grade that keeps the first carried ask and every lifted id of the per-target grades. */
-function withLifted(grade: RuleResult, parts: readonly RuleResult[]): RuleResult {
+function withLifted<T extends AllowResult | GrayResult>(grade: T, parts: readonly PathGrade[]): T {
 	const overridden = parts.flatMap((p) => p.overridden ?? []);
 	if (overridden.length === 0) return grade;
-	const carriedAsk = parts.find((p) => p.carriedAsk !== undefined)?.carriedAsk;
+	const carriedAsk = parts.map(carriedAskOf).find((a) => a !== undefined);
 	return { ...grade, overridden, ...(carriedAsk ? { carriedAsk } : {}) };
 }

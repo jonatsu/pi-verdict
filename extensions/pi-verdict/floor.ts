@@ -4,8 +4,8 @@ import * as path from "node:path";
 import { agentDirPath, escapeRegExp } from "./agent-dir.ts";
 import { type FloorOverrides, NO_OVERRIDES, overrideFor } from "./floor-overrides.ts";
 import { currentXdgConfigRoots, tmpdirExempt } from "./floor-roots.ts";
-import { baseForms, expandTilde, isWithin, kernelWalk, rebuiltForms } from "./paths.ts";
-import { BASH_FLOOR_RULE_IDS, LiftedRules, type RuleResult } from "./shell.ts";
+import { baseForms, expandTilde, isUnresolvable, isWithin, type KernelWalk, kernelWalk, rebuiltForms, resolvedPath } from "./paths.ts";
+import { BASH_FLOOR_RULE_IDS, type DenyResult, type GrayResult, LiftedRules, type PathGrade } from "./shell.ts";
 
 // ============================================================================
 // Rule layer: file-path sensitivity (from research report §4.4)
@@ -273,7 +273,7 @@ export interface PathGradeOptions {
 /** Grades one file target by its path sensitivity. A read of S0 denies and any other read allows; a write uses the
  *  full classification. A `floorOverrides` entry that applies to every form of the target lifts its rule (ADR-0013):
  *  `off` skips it, and `ask` carries an ask that the rule layer raises after the protected-path asks. */
-export function classifyPath(rawPath: string, cwd: string, { access, floorOn, overrides = NO_OVERRIDES }: PathGradeOptions): RuleResult {
+export function classifyPath(rawPath: string, cwd: string, { access, floorOn, overrides = NO_OVERRIDES }: PathGradeOptions): PathGrade {
 	const isWrite = access === "write";
 	// Dual-form matching (#20): rules test every canonical form of the target —
 	// a project-local symlink aliasing ~/.ssh or a .git/hooks dir must not pass
@@ -285,7 +285,7 @@ export function classifyPath(rawPath: string, cwd: string, { access, floorOn, ov
 	const lifted = new LiftedRules();
 	// When the floor is off: downgrade all built-in denies to gray (never promote to allow); preserve non-deny branches (allow/gray).
 	// When an override lifts the rule for this target, grading goes on (null).
-	const D = (rule: string, reason: string): RuleResult | null => {
+	const D = (rule: string, reason: string): DenyResult | GrayResult | null => {
 		if (!floorOn) return { verdict: "gray", reason };
 		const override = overrideFor(overrides, rule, forms);
 		if (override === null) return { verdict: "deny", reason, rule };
@@ -318,7 +318,7 @@ export function classifyPath(rawPath: string, cwd: string, { access, floorOn, ov
 	// in-cwd write whose destination the floor never saw. Reads stay alone: the open fails
 	// ELOOP and exposes nothing. Through D(...): with builtinDenyFloor:false this degrades
 	// to gray like every other floor branch; no override lifts it (NOT_OVERRIDABLE).
-	if (isWrite && walk.unresolved) {
+	if (isWrite && isUnresolvable(walk)) {
 		const unresolved = D("unresolved-symlink", "unresolved symlink (write fail-closed)");
 		if (unresolved) return unresolved;
 	}
@@ -332,13 +332,11 @@ export function classifyPath(rawPath: string, cwd: string, { access, floorOn, ov
 
 /** Every canonical form of a target the path rules test: lexical and realpath-rebuilt, plus the
  *  kernel-walked spelling, each also in rule form. */
-function canonicalPathForms(
-	rawPath: string,
-	cwd: string,
-): { abs: string; forms: string[]; ruleForms: string[]; walk: ReturnType<typeof kernelWalk> } {
+function canonicalPathForms(rawPath: string, cwd: string): { abs: string; forms: string[]; ruleForms: string[]; walk: KernelWalk } {
 	const abs = path.resolve(cwd, expandTilde(rawPath));
 	const walk = kernelWalk(rawPath, cwd);
-	const forms = [...new Set([...rebuiltForms(abs), ...(walk.resolved === null ? [] : rebuiltForms(walk.resolved))])];
+	const resolved = resolvedPath(walk);
+	const forms = [...new Set([...rebuiltForms(abs), ...(resolved === null ? [] : rebuiltForms(resolved))])];
 	return { abs, forms, ruleForms: forms.map(toRuleForm), walk };
 }
 
@@ -352,13 +350,13 @@ function formsInCwd(forms: string[], cwd: string): boolean {
  *  `grep` of the same pattern may not: its literal prefix and every other graded form must stay inside the
  *  project, and none may hit a credential (S0) or git metadata (S3) rule. A declared `denyPaths` base
  *  under the prefix and a `.omp` directory are asked about by their own layers before this grade is read. */
-export function globStaysInProject(targets: string[], cwd: string): boolean {
+export function globStaysInProject(targets: readonly string[], cwd: string): boolean {
 	return targets.every((t) => {
 		// `ssh://host/etc` is a URL, not a project path, whatever directory the text resolves to.
 		if (/^[a-z][a-z0-9+.-]+:/i.test(t)) return false;
 		const { forms, ruleForms, walk } = canonicalPathForms(t, cwd);
 		const hit = (rules: readonly RegExp[]) => ruleForms.some((f) => rules.some((r) => r.test(f)));
-		return !walk.unresolved && !hitsS0(ruleForms) && !hit(S3_GIT_META) && formsInCwd(forms, cwd);
+		return !isUnresolvable(walk) && !hitsS0(ruleForms) && !hit(S3_GIT_META) && formsInCwd(forms, cwd);
 	});
 }
 

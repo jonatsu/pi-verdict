@@ -1,6 +1,6 @@
 import * as os from "node:os";
 import * as path from "node:path";
-import { codeText, toolAccess } from "./access.ts";
+import { codeText, searchesSubtree, toolAccess } from "./access.ts";
 import { commandText, isCommandTool } from "./command-call.ts";
 import { baseForms, expandTilde, isWithin, kernelPath } from "./paths.ts";
 
@@ -194,7 +194,7 @@ export function callPathCandidates(
 	cwd: string,
 	direction: CandidateDirection = "touched",
 	work?: WorkCounter,
-): string[] {
+): readonly string[] {
 	if (isCommandTool(toolName)) {
 		// win32: backslash-separated paths (`C:\proj\f`) are the native spelling; BASH_PATH_TOKENS is
 		// "/"-only, so unify separators first (drive letter is skipped by the absolute-path branch;
@@ -205,25 +205,33 @@ export function callPathCandidates(
 		return typeof input.cwd === "string" && input.cwd !== "" ? [cwd, ...tokens] : tokens;
 	}
 	const access = toolAccess(toolName, input);
-	if (access.direction === "mutating") return access.gradedWrites;
-	if (access.direction === "observing") {
-		if (direction === "written") return [];
-		return access.gradedReads.length > 0 ? access.gradedReads : [cwd];
+	switch (access.direction) {
+		case "mutating":
+			return access.gradedWrites;
+		case "observing":
+			if (direction === "written") return [];
+			return access.gradedReads.length > 0 ? access.gradedReads : [cwd];
+		case "unknown": {
+			// Whatever targets the payload yields still feed denyPaths (`userRuleTargets`, by
+			// contrast, stays known-tool-only).
+			// An inferred "code" field (eval): denyPaths extraction also runs over the code text via the
+			// same path-token scan bash commands use — an eval cell is free-form text, not a shell
+			// command line, but a path mention in it is exactly as real a signal.
+			const code = codeText(access);
+			const codeTokens = code !== null ? bashPathTokens(code, work) : [];
+			return [...access.gradedReads, ...access.gradedWrites, ...codeTokens];
+		}
+		default: {
+			const unhandled: never = access;
+			return unhandled;
+		}
 	}
-	// unknown: whatever targets the payload yields still feed denyPaths (`userRuleTargets`, by
-	// contrast, stays known-tool-only).
-	// kind "code" (eval): denyPaths extraction also runs over the code text via the
-	// same path-token scan bash commands use — an eval cell is free-form text, not a shell
-	// command line, but a path mention in it is exactly as real a signal.
-	const code = codeText(access);
-	const codeTokens = code !== null ? bashPathTokens(code, work) : [];
-	return [...access.gradedReads, ...access.gradedWrites, ...codeTokens];
 }
 
 /** Does the call touch a user-declared protected path? `bases` are the denyPaths
  *  pre-normalized ONCE at session start (anchored to the session cwd) — mid-session
  *  symlink creation or cwd drift must not change what the declaration covers.
- *  Returns the matched base for the ask dialog (UI-only plaintext, see RuleResult.detail).
+ *  Returns the matched base for the ask dialog (UI-only plaintext, see AskResult.detail).
  *  Scope tools compare BIDIRECTIONALLY (#48): their search covers a subtree, so a
  *  hit fires when the target sits under a base (single-target direction) OR a base
  *  sits inside the searched subtree (cwd-inside-declaration, declaration-under-cwd).
@@ -231,7 +239,7 @@ export function callPathCandidates(
  *  one-directional: single-target semantics. */
 export function hitDenyPaths(toolName: string, input: Record<string, unknown>, cwd: string, bases: readonly string[]): string | null {
 	if (bases.length === 0) return null;
-	const subtree = toolAccess(toolName, input).scope;
+	const subtree = searchesSubtree(toolAccess(toolName, input));
 	for (const candidate of callPathCandidates(toolName, input, cwd)) {
 		for (const c of denyPathForms(candidate, cwd)) {
 			for (const b of bases) {
@@ -257,7 +265,7 @@ export function hitOmpDir(toolName: string, input: Record<string, unknown>, cwd:
 		const command = commandText(input);
 		if (OMP_DIR_IN_COMMAND.test(command)) return ".omp referenced in the command";
 	}
-	// kind "code" (eval): the same word check runs directly over the code text —
+	// An inferred "code" field (eval): the same word check runs directly over the code text —
 	// callPathCandidates' token extraction alone could miss a bare ".omp" with no path
 	// separator around it (e.g. `dest = ".omp"`), same rationale as the command branch above.
 	const access = toolAccess(toolName, input);

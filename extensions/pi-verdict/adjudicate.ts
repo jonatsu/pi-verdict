@@ -16,7 +16,7 @@ import type { UserRules } from "./config.ts";
 import type { ModelChoice, PipelineHost } from "./model-call.ts";
 import { HOST_REDACTION_PLATFORM, type RedactorFn, redactedOr, redactorFor } from "./redaction.ts";
 import { classifyByRules } from "./rules.ts";
-import type { RuleResult } from "./shell.ts";
+import type { AllowResult, AskResult, DenyResult } from "./shell.ts";
 import type { SessionState } from "./state.ts";
 import type { HostKind } from "./target-grade.ts";
 
@@ -419,7 +419,13 @@ function settle(a: Adjudication, s: Settlement): Verdict {
 
 /** Appends the compact record of a rule-layer allow or deny when audit is on. It is recorded before
  *  `settle`, so a deny that `autoDeny: false` turns into an ask still counts as the rule's deny. */
-function auditRuleVerdict(state: SessionState, env: AdjudicateEnv, tool: string, verdict: "allow" | "deny", rule: RuleResult): void {
+function auditRuleVerdict(
+	state: SessionState,
+	env: AdjudicateEnv,
+	tool: string,
+	verdict: "allow" | "deny",
+	rule: AllowResult | DenyResult,
+): void {
 	state.audit?.append({
 		kind: "rule",
 		ts: new Date().toISOString(),
@@ -433,8 +439,8 @@ function auditRuleVerdict(state: SessionState, env: AdjudicateEnv, tool: string,
 
 /** Settles a rule-layer ask: a protected-path or rule ask that only the user who declared it may answer
  *  (ADR-0002), so it never reaches a model. Unlike rule allows and denies, it is audited (#62). */
-function adjudicateRuleAsk(a: Adjudication, rule: RuleResult): Verdict {
-	const reason = rule.reason ?? "";
+function adjudicateRuleAsk(a: Adjudication, rule: AskResult): Verdict {
+	const { reason } = rule;
 	const source = rule.askSource ?? "protected-path";
 	return settle(a, {
 		ruling: { verdict: "ask", reason, source },
@@ -557,11 +563,13 @@ export async function adjudicate(state: SessionState, call: ToolCall, env: Adjud
 		actionLine: actionCallLine(call.toolName, call.input, displayedCwd).line,
 		overridden: rule.overridden,
 	};
+	// Only the tag may reach an error message: the rest of an ask can hold protected-path plaintext (ADR-0002).
+	const { verdict } = rule;
 	switch (rule.verdict) {
 		case "deny":
 			auditRuleVerdict(state, env, call.toolName, "deny", rule);
 			return settle(a, {
-				ruling: { verdict: "deny", reason: rule.reason ?? "", source: "rule" },
+				ruling: { verdict: "deny", reason: rule.reason, source: "rule" },
 				record: null,
 				autoResolve: "deny",
 				autoDenyApplies: !rule.selfProtect,
@@ -571,8 +579,8 @@ export async function adjudicate(state: SessionState, call: ToolCall, env: Adjud
 		case "gray":
 			break;
 		default: {
-			const unhandled: never = rule.verdict;
-			throw new Error(`unhandled rule verdict: ${unhandled}`);
+			rule satisfies never;
+			throw new Error(`unhandled rule verdict: ${String(verdict)}`);
 		}
 	}
 

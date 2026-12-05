@@ -1,6 +1,6 @@
 import * as os from "node:os";
 import * as path from "node:path";
-import { collectStrings, toolAccess } from "./access.ts";
+import { collectStrings, gradedTargets, inferredText, toolAccess } from "./access.ts";
 import { bashPathTokens, commandForPathTokens, denyPathForms } from "./deny-paths.ts";
 import { baseForms, CASE_INSENSITIVE_FS, isWithin } from "./paths.ts";
 
@@ -73,9 +73,9 @@ function spellingMatcher(cwd: string, spellings: ReadonlySet<string>, platform: 
 	};
 	return (args) => {
 		const access = toolAccess(ANY_TOOL_NAME, args);
-		for (const target of [...access.gradedReads, ...access.gradedWrites]) if (hits(target)) return true;
-		if (access.command !== null)
-			for (const token of bashPathTokens(commandForPathTokens(access.command, platform.win32))) if (hits(token)) return true;
+		for (const target of gradedTargets(access)) if (hits(target)) return true;
+		const text = inferredText(access);
+		if (text !== null) for (const token of bashPathTokens(commandForPathTokens(text, platform.win32))) if (hits(token)) return true;
 		// Over the string values themselves: the JSON text doubles every backslash, so a Windows spelling
 		// would never match there. The JSON check stays for nesting deeper than collectStrings reads.
 		if (mentionsSpelling(collectStrings(args), spellings, platform, strict)) return true;

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { codeText, toolAccess } from "./access.ts";
+import { codeText, editsSubtree, toolAccess } from "./access.ts";
 import { agentDirPath } from "./agent-dir.ts";
 import { commandText, isCommandTool } from "./command-call.ts";
 import { callPathCandidates, denyPathForms, expandPathSpelling } from "./deny-paths.ts";
@@ -300,7 +300,7 @@ export function hitCodeLoadPath(
 	const access = toolAccess(toolName, input);
 	const command = isCommandTool(toolName) ? expandCommandVariables(commandText(input), cwd, agentDir) : null;
 	const graded = command === null ? input : { ...input, command };
-	const subtree = access.scope && access.direction === "mutating";
+	const subtree = editsSubtree(access);
 	for (const candidate of callPathCandidates(toolName, graded, cwd, "written")) {
 		if (!candidate) continue;
 		const resolved = path.resolve(cwd, expandPathSpelling(candidate));

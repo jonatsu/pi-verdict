@@ -331,24 +331,30 @@ export function selfProtectCheck(
 			}
 			return null;
 		case "mutating":
+			return selfProtectWrite(strings, access.gradedWrites, null, cwd, prot);
 		case "unknown":
-			return selfProtectWrite(strings, access, cwd, prot);
+			return selfProtectWrite(strings, [...access.gradedWrites, ...access.gradedReads], codeText(access), cwd, prot);
 		default: {
-			const unhandled: never = access.direction;
+			const unhandled: never = access;
 			return unhandled;
 		}
 	}
 }
 
 /** The write check, which also covers a tool the gate does not know. */
-function selfProtectWrite(strings: readonly string[], access: ToolAccess, cwd: string, prot: ProtectedSet): RuleResult | null {
+function selfProtectWrite(
+	strings: readonly string[],
+	targets: readonly string[],
+	code: string | null,
+	cwd: string,
+	prot: ProtectedSet,
+): RuleResult | null {
 	// Any input string in the protected set denies. The adapter's targets count too, because an
 	// apply-patch header names its file inside one raw string.
-	for (const s of [...strings, ...access.gradedWrites, ...access.gradedReads]) {
+	for (const s of [...strings, ...targets]) {
 		if (isProtectedWritePath(s, cwd, prot)) return selfDeny(gateWriteReason(s));
 	}
 	// An eval cell can run shell lines, so the command signatures run over its code text too.
-	const code = codeText(access);
 	if (code !== null && prot.bashPatterns.some((re) => re.test(code))) return selfDeny(COMMAND_TOUCHES_GATE);
 	return null;
 }

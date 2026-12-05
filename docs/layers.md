@@ -175,7 +175,7 @@ A bash or powershell command passes two checks after the regex matches:
   `find` may not name or run in a directory that contains a credential directory (ADR-0008 and its 2026-10-25
   amendment).
 
-Neither a regex nor a `tools` name admits a `kind:"code"` call, an opaque call, a target holding a glob metacharacter
+Neither a regex nor a `tools` name admits a call that carries a `code` field (an `eval` cell), an opaque call, a target holding a glob metacharacter
 (a `glob` listing included), a target in a registered internal URL scheme (`ssh://`, `vault://`; an omp `xd://` device
 URL only outside `read` and `write`), a `read` of a relative path that does not exist, or a `bash` or `powershell` call
 whose `command` is present but not a string. Both are also suspended while

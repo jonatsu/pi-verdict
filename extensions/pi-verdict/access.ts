@@ -42,33 +42,57 @@ function globLiteralPrefix(target: string): string {
 	return cut < 0 ? "." : target.slice(0, cut + 1);
 }
 
-type ToolDirection = "observing" | "mutating" | "unknown";
-type ToolAccessKind = "command" | "file" | "code" | null;
+/** A known observing tool's access: only reads, so a payload target is never a write. */
+export interface ObservingAccess {
+	readonly direction: "observing";
+	readonly reads: readonly string[];
+	/** `reads` as the floor and the path layers must grade them. A glob-capable tool's target also contributes
+	 *  its literal prefix (see globLiteralPrefix); every other target is unchanged. */
+	readonly gradedReads: readonly string[];
+	readonly scope: boolean;
+	/** A glob-capable tool names a target with a glob metacharacter. The literal prefix cannot say
+	 *  what such a target matches, so no rule layer may allow the call. */
+	readonly globbed: boolean;
+}
+
+/** A known mutating tool's access (write/edit/ast_edit): only writes. */
+export interface MutatingAccess {
+	readonly direction: "mutating";
+	readonly writes: readonly string[];
+	/** `writes` as the floor and the path layers must grade them (see `ObservingAccess.gradedReads`). */
+	readonly gradedWrites: readonly string[];
+	/** The payload names no target at all: a deterministic ask (headless → deny). Only a known mutating
+	 *  tool is opaque: the opaque ask exists to catch a file write whose target can't be found, which a tool
+	 *  naming no file at all is not. */
+	readonly opaque: boolean;
+	readonly scope: boolean;
+	/** As `ObservingAccess.globbed`. */
+	readonly globbed: boolean;
+}
+
+/** The command or code text a tool outside the known sets carries in its payload. */
+export interface InferredText {
+	readonly kind: "command" | "code";
+	readonly text: string;
+}
+
+/** A tool the gate does not model as a file tool (bash/powershell grade through the separate command channel;
+ *  eval, task and MCP tools fall here too). It is never opaque, never a scope tool and never globbed. Whatever
+ *  targets its payload yields still feed the deny-side layers. */
+export interface UnknownAccess {
+	readonly direction: "unknown";
+	readonly reads: readonly string[];
+	readonly writes: readonly string[];
+	readonly gradedReads: readonly string[];
+	readonly gradedWrites: readonly string[];
+	/** What the payload's `code` or `command` field holds, or null when it has neither. */
+	readonly inferred: InferredText | null;
+}
 
 /** One pure, host-agnostic model of what a tool call touches. A function of the
  *  call's own payload only; the one permitted exception is a version-targeted
- *  branch citing a specific documented host fact, never the development host's own state. `command` carries either the command text
- *  (`kind:"command"`) or the code text (`kind:"code"`) — a call is never both. */
-export interface ToolAccess {
-	direction: ToolDirection;
-	kind: ToolAccessKind;
-	reads: string[];
-	writes: string[];
-	command: string | null;
-	/** A known mutating call (write/edit/ast_edit) whose payload names no target at
-	 *  all — deterministic ask (headless → deny). Never true for an unknown tool:
-	 *  the opaque ask exists to catch a file write whose target can't be found,
-	 *  which a tool naming no file at all is not. */
-	opaque: boolean;
-	scope: boolean;
-	/** `reads` and `writes` as the floor and the path layers must grade them. A glob-capable
-	 *  tool's target also contributes its literal prefix (see globLiteralPrefix); every other target is unchanged. */
-	gradedReads: string[];
-	gradedWrites: string[];
-	/** A glob-capable tool names a target with a glob metacharacter. The literal prefix cannot say
-	 *  what such a target matches, so no rule layer may allow the call. */
-	globbed: boolean;
-}
+ *  branch citing a specific documented host fact, never the development host's own state. */
+export type ToolAccess = ObservingAccess | MutatingAccess | UnknownAccess;
 
 function readStringField(input: Record<string, unknown>, key: string): string | null {
 	const v = input[key];
@@ -96,13 +120,13 @@ function readPatchRenameTargets(input: Record<string, unknown>): string[] {
 /** code/command shape inference for a tool outside the known observing/mutating
  *  sets (payload shape, not the tool name). A shape-inferred
  *  `command` (e.g. `debug`'s DAP request) never enters `classifyBash` — every
- *  consumer of `kind`/`command` stays scoped to known tool names. */
-function inferUnknownShape(input: Record<string, unknown>): { kind: ToolAccessKind; command: string | null } {
+ *  consumer of the inferred text stays scoped to known tool names. */
+function inferUnknownShape(input: Record<string, unknown>): InferredText | null {
 	const code = readStringField(input, "code");
-	if (code !== null) return { kind: "code", command: code };
+	if (code !== null) return { kind: "code", text: code };
 	const command = readStringField(input, "command");
-	if (command !== null) return { kind: "command", command };
-	return { kind: null, command: null };
+	if (command !== null) return { kind: "command", text: command };
+	return null;
 }
 
 /** `toolAccess(toolName, input): ToolAccess` — see the file banner above. */
@@ -117,15 +141,14 @@ export function toolAccess(toolName: string, input: Record<string, unknown>): To
 		const reads = new Set<string>();
 		if (unwrapped !== null) reads.add(unwrapped);
 		for (const p of pathsField) reads.add(p);
-		return withGradedTargets(toolName, {
+		const targets = [...reads];
+		return {
 			direction: "observing",
-			kind: "file",
-			reads: [...reads],
-			writes: [],
-			command: null,
-			opaque: false,
+			reads: targets,
+			gradedReads: gradedForms(toolName, targets),
 			scope,
-		});
+			globbed: hasGlobTarget(toolName, targets),
+		};
 	}
 	if (MUTATING_TOOL_NAMES.has(toolName)) {
 		const writes = new Set<string>();
@@ -146,15 +169,15 @@ export function toolAccess(toolName: string, input: Record<string, unknown>): To
 		} else {
 			opaque = writes.size === 0;
 		}
-		return withGradedTargets(toolName, {
+		const targets = [...writes];
+		return {
 			direction: "mutating",
-			kind: "file",
-			reads: [],
-			writes: [...writes],
-			command: null,
+			writes: targets,
+			gradedWrites: gradedForms(toolName, targets),
 			opaque,
 			scope,
-		});
+			globbed: hasGlobTarget(toolName, targets),
+		};
 	}
 	// unknown: never opaque, never mutating-by-shape. Whatever targets the payload yields
 	// still feed the deny-side layers; otherwise the call is gray.
@@ -163,16 +186,16 @@ export function toolAccess(toolName: string, input: Record<string, unknown>): To
 	for (const p of pathsField) reads.add(p);
 	const writes = new Set<string>();
 	if (patchText !== null) for (const t of parseHashlineTargets(patchText)) writes.add(t);
-	const { kind, command } = inferUnknownShape(input);
-	return withGradedTargets(toolName, {
+	const readTargets = [...reads];
+	const writeTargets = [...writes];
+	return {
 		direction: "unknown",
-		kind,
-		reads: [...reads],
-		writes: [...writes],
-		command,
-		opaque: false,
-		scope: false,
-	});
+		reads: readTargets,
+		writes: writeTargets,
+		gradedReads: gradedForms(toolName, readTargets),
+		gradedWrites: gradedForms(toolName, writeTargets),
+		inferred: inferUnknownShape(input),
+	};
 }
 
 /** The tools whose path argument the host splits a read selector from. A tool the gate does not model
@@ -211,17 +234,101 @@ function gradedForms(toolName: string, targets: string[]): string[] {
 	return [...new Set(forms.flatMap((f) => [f, hostSeparators(f), globLiteralPrefix(hostSeparators(f))]))];
 }
 
-function withGradedTargets(toolName: string, a: Omit<ToolAccess, "gradedReads" | "gradedWrites" | "globbed">): ToolAccess {
-	const globbed =
-		GLOB_PATH_TOOL_NAMES.has(toolName) &&
-		[...a.reads, ...a.writes].flatMap((t) => hostPathForms(t)).some((t) => GLOB_METACHARACTER.test(t));
-	return { ...a, gradedReads: gradedForms(toolName, a.reads), gradedWrites: gradedForms(toolName, a.writes), globbed };
+/** Whether a glob-capable tool names a target with a glob metacharacter in any spelling the host reads it as. */
+function hasGlobTarget(toolName: string, targets: readonly string[]): boolean {
+	return GLOB_PATH_TOOL_NAMES.has(toolName) && targets.flatMap((t) => hostPathForms(t)).some((t) => GLOB_METACHARACTER.test(t));
 }
 
 /** The targets a call names: a mutating call's writes, every other call's reads. An unknown tool's reads
  *  are included, so the protected-path asks name them. */
 export function accessTargets(access: ToolAccess): readonly string[] {
-	return access.direction === "mutating" ? access.writes : access.reads;
+	switch (access.direction) {
+		case "mutating":
+			return access.writes;
+		case "observing":
+		case "unknown":
+			return access.reads;
+		default: {
+			const unhandled: never = access;
+			return unhandled;
+		}
+	}
+}
+
+/** Every graded form of the call's targets, reads first: what the floor and the path layers grade. */
+export function gradedTargets(access: ToolAccess): readonly string[] {
+	switch (access.direction) {
+		case "observing":
+			return access.gradedReads;
+		case "mutating":
+			return access.gradedWrites;
+		case "unknown":
+			return [...access.gradedReads, ...access.gradedWrites];
+		default: {
+			const unhandled: never = access;
+			return unhandled;
+		}
+	}
+}
+
+/** Whether a glob-capable tool names a glob target, so no rule layer may allow the call. An unknown tool never does. */
+export function isGlobbed(access: ToolAccess): boolean {
+	switch (access.direction) {
+		case "observing":
+		case "mutating":
+			return access.globbed;
+		case "unknown":
+			return false;
+		default: {
+			const unhandled: never = access;
+			return unhandled;
+		}
+	}
+}
+
+/** Whether a known mutating call names no target at all. Only a known mutating tool is opaque. */
+export function isOpaque(access: ToolAccess): boolean {
+	switch (access.direction) {
+		case "mutating":
+			return access.opaque;
+		case "observing":
+		case "unknown":
+			return false;
+		default: {
+			const unhandled: never = access;
+			return unhandled;
+		}
+	}
+}
+
+/** Whether the call is a scope tool, whose target stands for a subtree. An unknown tool never is. */
+export function searchesSubtree(access: ToolAccess): boolean {
+	switch (access.direction) {
+		case "observing":
+		case "mutating":
+			return access.scope;
+		case "unknown":
+			return false;
+		default: {
+			const unhandled: never = access;
+			return unhandled;
+		}
+	}
+}
+
+/** Whether the call is a scope tool that writes, so it edits entries below its target. */
+export function editsSubtree(access: ToolAccess): boolean {
+	switch (access.direction) {
+		case "mutating":
+			return access.scope;
+		case "observing":
+		case "unknown":
+			return false;
+		default: {
+			const unhandled: never = access;
+			return unhandled;
+		}
+	}
 }
 
 /** The wording for a multi-target call's full target set, shared by the action line and the dialog detail. */
@@ -231,7 +338,28 @@ export function multiTargetLabel(targets: readonly string[]): string {
 
 /** Returns the code text of an `eval`-style call, or null when the call carries none. */
 export function codeText(access: ToolAccess): string | null {
-	return access.kind === "code" ? access.command : null;
+	const inferred = inferredOf(access);
+	return inferred?.kind === "code" ? inferred.text : null;
+}
+
+/** The text field an unknown tool carries; a known tool carries none. */
+function inferredOf(access: ToolAccess): InferredText | null {
+	switch (access.direction) {
+		case "unknown":
+			return access.inferred;
+		case "observing":
+		case "mutating":
+			return null;
+		default: {
+			const unhandled: never = access;
+			return unhandled;
+		}
+	}
+}
+
+/** Returns the text of a `code` or `command` field of a tool the gate does not model, or null when the call carries none. */
+export function inferredText(access: ToolAccess): string | null {
+	return inferredOf(access)?.text ?? null;
 }
 
 /** Dialog-only suffix (ADR-0002: local plaintext, never a block reason) naming a multi-target
@@ -246,7 +374,7 @@ export function multiTargetDetailSuffix(access: ToolAccess): string {
 /** Lexical + kernel-true forms of each target: omp opens an absolute input verbatim, so a
  *  symlink-aliased target reaches a different file than path.resolve names
  *  when the raw spelling contains `..`. Deduped. */
-function expandTargetForms(targets: string[], cwd: string): string[] {
+function expandTargetForms(targets: readonly string[], cwd: string): string[] {
 	const forms = new Set<string>();
 	for (const t of targets) {
 		forms.add(toRuleForm(path.resolve(cwd, expandTilde(t))));
@@ -266,9 +394,18 @@ function expandTargetForms(targets: string[], cwd: string): string[] {
 export function userRuleTargets(toolName: string, input: Record<string, unknown>, cwd: string): string[] {
 	if (isCommandTool(toolName)) return [commandText(input)];
 	const access = toolAccess(toolName, input);
-	if (access.direction === "unknown") return [];
-	const raw = access.direction === "mutating" ? access.gradedWrites : access.gradedReads.length > 0 ? access.gradedReads : [cwd];
-	return expandTargetForms(raw, cwd);
+	switch (access.direction) {
+		case "unknown":
+			return [];
+		case "mutating":
+			return expandTargetForms(access.gradedWrites, cwd);
+		case "observing":
+			return expandTargetForms(access.gradedReads.length > 0 ? access.gradedReads : [cwd], cwd);
+		default: {
+			const unhandled: never = access;
+			return unhandled;
+		}
+	}
 }
 
 // A string nested deeper than this is not collected: self-protection then sees only the targets

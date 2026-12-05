@@ -62,11 +62,13 @@ async function askProjectTrust(rt: GateRuntime, ctx: ExtensionContext, pp: strin
 	);
 	if (choice === TRUST_CHOICE) {
 		rt.sessionTrustedRoot = root;
-		const err = recordTrust(root, "trusted", pp, rt.state.agentDir);
-		if (err) notify(ctx.ui, `pi-verdict: trust decision not saved (${err}) — applies to this session only`, "warning");
+		const saved = recordTrust(root, "trusted", pp, rt.state.agentDir);
+		if (saved.kind === "failed")
+			notify(ctx.ui, `pi-verdict: trust decision not saved (${saved.error}) — applies to this session only`, "warning");
 	} else if (choice === NEVER_CHOICE) {
-		const err = recordTrust(root, "untrusted", pp, rt.state.agentDir);
-		if (err) notify(ctx.ui, `pi-verdict: trust decision not saved (${err}) — you will be asked again`, "warning");
+		const saved = recordTrust(root, "untrusted", pp, rt.state.agentDir);
+		if (saved.kind === "failed")
+			notify(ctx.ui, `pi-verdict: trust decision not saved (${saved.error}) — you will be asked again`, "warning");
 	}
 	// Dismissed, or "not now": nothing is recorded, and the project config stays unapplied this session.
 }
