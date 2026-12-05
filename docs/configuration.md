@@ -97,6 +97,8 @@ Fixed values in the extension bound the gate. The constants are in the source fi
 | `OMP_HANDLER_TIMEOUT_DEFAULT_MS` | 30 s | omp's default per-handler budget, used when none is configured | `subagent.ts` |
 | `HOST_BUDGET_MARGIN_MS` | 3 s | How long before omp's handler budget ends a subagent dialog closes | `subagent.ts` |
 | `MIN_SUBAGENT_DIALOG_MS` | 2 s | The least remaining budget in which a subagent dialog still opens | `subagent.ts` |
+| `HOST_RETURN_MARGIN_MS` | 1 s | How long before omp's handler budget ends the second model must have answered a subagent ask | `subagent.ts` |
+| `HOST_BUDGET_HEADROOM_MS` | 60 s | The headroom that `toolCallTimeoutMs` should keep above `subagentAskTimeoutMs` | `subagent.ts` |
 | `AUDIT_KEEP_SESSIONS` | 20 files | The session files the audit log keeps | `audit.ts` |
 
 [The slow path](architecture.md#the-slow-path) explains how the three classifier timeouts and the adjudication budget combine.
@@ -139,6 +141,7 @@ A case-sensitive match on the tool's registered name skips the classifier and re
 
 Exceptions:
 
+- A tool the gate reads by path or by command never takes the exemption. That covers `bash`, `powershell` and every tool in `OBSERVING_TOOL_NAMES` or `MUTATING_TOOL_NAMES` (`access.ts`). The gate ignores such an entry, sends the tool's calls to the classifier, and warns once at session start with the ignored names. Use an [`allow`](#allow-and-deny) rule for these tools instead. [Layer 6](layers.md#layer-6-allow-admission) has the admission rules.
 - A call that carries code, such as `eval`, never takes the exemption. Listing `eval` has no effect, and its code stays classifier-routed after the deny-side layers.
 - The exemption is suspended while the policy is degraded (see [Configuration errors and degraded policy](#configuration-errors-and-degraded-policy)).
 - Only tool names can be listed. A `write` to an `xd://` device (omp's mounted tools) is a `write` call graded by path, not by tool name.
@@ -427,15 +430,9 @@ Type: a positive integer in milliseconds. Default: `60000`.
 
 The deadline is measured from enqueue, so time spent queued behind another dialog counts. Root dialogs are serialized, so concurrent subagent asks are shown one at a time.
 
-Set omp's `extensionHandlers.toolCallTimeoutMs` (in `config.yml`, default 30000, `OMP_HANDLER_TIMEOUT_DEFAULT_MS`) to at least `subagentAskTimeoutMs + 60000`. omp pauses a handler's active-work budget only for the session's own dialogs. A subagent waiting on the root UI keeps spending it, and an expired budget blocks the call (`Extension … timed out`). [The handler budget](host-contract.md#the-handler-budget) says how the gate reads the value omp enforces.
+Set omp's `extensionHandlers.toolCallTimeoutMs` (in `config.yml`, default 30000, `OMP_HANDLER_TIMEOUT_DEFAULT_MS`) to at least `subagentAskTimeoutMs + 60000`. omp does not pause that budget while a subagent waits on the root UI, and an expired budget blocks the call (`Extension … timed out`). A root session with a UI and `subagentGate: "normal"` warns once at session start when the budget is below that sum.
 
-A subagent dialog closes `HOST_BUDGET_MARGIN_MS` (3 s) before that budget ends, counted from the start of the handler, whenever that comes before `subagentAskTimeoutMs`. Its title shows the seconds left when the dialog opens, so time spent queued is not counted as left.
-
-- When the budget ends the wait, the root UI shows `subagent ask expired before omp's handler timeout` with the value to set. The call is denied as `subagent-expired` with a reason that names the budget and the setting to raise. The second model is not consulted, because too little of the budget remains for a model call.
-- When the remaining window is under `MIN_SUBAGENT_DIALOG_MS` (2 s), no dialog opens and the call takes that same path at once.
-- When `subagentAskTimeoutMs` ends the wait instead, the ask resolves without a human, as [`subagentGate`](#subagentgate) describes. The host budget less one second bounds the second model.
-
-A root session with a UI and `subagentGate: "normal"` also warns once at session start when the budget is below `subagentAskTimeoutMs + 60000`. Root-session asks are not bounded this way, because omp pauses the budget for the handler's own dialog, and pi has no such budget.
+When the host budget is shorter than this deadline, the dialog closes before the deadline and the call is denied as `subagent-expired`. [How a subagent's ask meets the budget](host-contract.md#how-a-subagents-ask-meets-the-budget) has the sequence diagram and the three ways the wait ends.
 
 ## Audit, notifications and display
 

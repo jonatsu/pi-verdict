@@ -14,7 +14,7 @@ what it does and how to install it. This page says which document to open next.
 - [architecture.md](architecture.md): where the gate sits in the host, how a call is decided, and which module owns which concern. Read it before you change how a call flows through the gate.
 - [modules.md](modules.md): which module does what and which modules each may import, with a diagram per module group. Read it when you look for the module that owns a concern.
 - [layers.md](layers.md): the order of the decision layers and what each one decides. Read it to learn which layer decided a call.
-- [host-contract.md](host-contract.md): the host packages the extensions import and how pi and omp resolve them. Read it before you change a host import or a dialog.
+- [host-contract.md](host-contract.md): what the gate relies on in pi and omp, from imports and the handler budget to ask dialogs. Read it before you change a host import or a dialog.
 
 ## Decisions and plans
 
