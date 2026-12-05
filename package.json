@@ -1,8 +1,8 @@
 {
 	"name": "@jonatsu/pi-verdict",
 	"version": "0.29.0",
-	"description": "A minimal permission gate for Pi in the style of Claude Code's auto mode (fork of @frapetti-dev/pi-verdict)",
-	"author": "jonatsu (fork of frapetti-dev, https://github.com/frapetti-dev)",
+	"description": "Permission gate for the pi and oh-my-pi coding agents. Rules and a model classifier decide whether each tool call is allowed, denied or put to you. Errors and timeouts deny. A gate, not a sandbox.",
+	"author": "jonatsu",
 	"type": "module",
 	"main": "extensions/pi-verdict/index.ts",
 	"files": [
@@ -15,7 +15,6 @@
 		"pi-package",
 		"pi",
 		"pi-extension",
-		"extension",
 		"pi-coding-agent",
 		"auto-mode",
 		"automode",
@@ -26,9 +25,10 @@
 		"ai-agent",
 		"jev",
 		"typesafe",
-		"system-one",
-		"decisions",
-		"openrouter"
+		"openrouter",
+		"oh-my-pi",
+		"omp",
+		"guardrails"
 	],
 	"repository": {
 		"type": "git",
