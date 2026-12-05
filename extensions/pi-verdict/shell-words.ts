@@ -1,6 +1,8 @@
 // ============================================================================
-// Shell-word view: tokenizer, command segments, git and shell invocations
+// Shell-word view: command segments, git and shell invocations
 // ============================================================================
+
+import { type ScanSink, SHELL_OPERATORS, scanShell, UNSOUND } from "./shell-scan.ts";
 
 /** Basename of a command word under both separator conventions (`/usr/bin/git`, `C:\bin\git`). */
 export function wordBasename(w: string): string {
@@ -9,14 +11,6 @@ export function wordBasename(w: string): string {
 }
 
 const SHELL_NAMES: ReadonlySet<string> = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash"]);
-
-/**
- * Sentinel word for a construct the scanner cannot resolve faithfully (a command substitution it
- * does not re-parse, a re-parser like `eval`, a here-document, …). It cannot occur in natural
- * output, so `anyCommandIn` treats its presence as a hit: the raw-text tripwire already decided
- * the deny, and an unsound parse may only clear when it is sound (ADR-0007).
- */
-const UNSOUND = "\u0000unsound\u0000";
 
 /** Marks a segment that re-parses its own words (`eval`, `env -S`): unsound like `UNSOUND`, but the scan of the
  *  segments after it stays faithful, so the secret-read grading skips only this segment. */
@@ -27,20 +21,9 @@ export function hasUnsoundWord(words: readonly string[]): boolean {
 	return words.includes(UNSOUND) || words.includes(REPARSED);
 }
 
-/** Command operators: split words and end a command segment. */
-const SHELL_OPERATORS: ReadonlySet<string> = new Set([";", ";;", "&", "&&", "|", "||", "(", ")"]);
-
 /** Whether a scanned word is a command operator. */
 export function isShellOperator(word: string): boolean {
 	return SHELL_OPERATORS.has(word);
-}
-
-/** Length of a backslash-newline line continuation starting at `i` (`\` then LF, CR or CRLF), 0 when there is none. */
-function continuationLength(command: string, i: number): number {
-	if (command[i] !== "\\") return 0;
-	const nx = command[i + 1];
-	if (nx === "\r") return command[i + 2] === "\n" ? 3 : 2;
-	return nx === "\n" ? 2 : 0;
 }
 
 /**
@@ -61,203 +44,11 @@ export function shellWords(command: string): string[] {
 	return scanWords(command, undefined);
 }
 
-/** Text the scanner sets aside beside the words, each with the index the next word would take when it was
- *  found, so a reader can tell whether it came before the first unsound word. */
-interface ScanSink {
-	/** The target of each input redirection (`<`, `N<`, `<>`): a file the shell opens for reading. */
-	readonly inputs: { readonly text: string; readonly at: number }[];
-	/** The body of each balanced command substitution inside double quotes; the word holds a `$` in its place. */
-	readonly substitutions: { readonly text: string; readonly at: number }[];
-}
-
-/** Returns, for each `(` in the command, the index of the `)` that closes it, counting parentheses only, and -1
- *  for any other position or an unclosed one. One stack pass, so every substitution's end is found in linear
- *  time. A `)` inside a nested quote miscounts; that only sets aside other text. */
-function closingParens(command: string): Int32Array {
-	const closers = new Int32Array(command.length).fill(-1);
-	const open: number[] = [];
-	for (let k = 0; k < command.length; k++) {
-		if (command[k] === "(") open.push(k);
-		else if (command[k] === ")") {
-			const at = open.pop();
-			if (at !== undefined) closers[at] = k;
-		}
-	}
-	return closers;
-}
-
+/** The scanner's words, with every segment that re-parses its own words marked. A scan the scanner stopped
+ *  early is returned unmarked, as it stands. */
 function scanWords(command: string, sink: ScanSink | undefined): string[] {
-	const words: string[] = [];
-	const n = command.length;
-	let i = 0;
-	let cur = "";
-	let inWord = false;
-	// The next word is a redirection target: the shell opens it, it is not an argument.
-	let redirectTarget = false;
-	// That redirection reads its target.
-	let inputTarget = false;
-	// The current word holds a quoted or escaped character, so it cannot be a redirection's fd prefix.
-	let curQuoted = false;
-	// Where each `(` closes, built on the first quoted substitution a sink sets aside.
-	let closers: Int32Array | null | undefined;
-	const flush = () => {
-		if (inWord) {
-			if (redirectTarget) {
-				if (inputTarget) sink?.inputs.push({ text: cur, at: words.length });
-				redirectTarget = false;
-			} else {
-				words.push(cur);
-			}
-			cur = "";
-			inWord = false;
-		}
-		curQuoted = false;
-	};
-	const redirection = (length: number, takesFd: boolean, reads = false) => {
-		if (takesFd && inWord && !curQuoted && /^(?:\d+|\{[A-Za-z_][A-Za-z0-9_]*\})$/.test(cur)) {
-			cur = ""; // `2>&1`, `{fd}>x`: an unquoted fd number or bash fd variable, not an argument
-			inWord = false;
-			curQuoted = false;
-		} else {
-			flush();
-		}
-		redirectTarget = true;
-		inputTarget = reads;
-		i += length;
-	};
-	const unsound = () => {
-		flush();
-		words.push(UNSOUND);
-	};
-	while (i < n) {
-		const ch = command[i];
-		if (ch === "#" && !inWord) {
-			// An unquoted `#` that starts a word starts a comment to the end of the line, as in bash
-			// (`a#b` is one word), so a quote inside the comment opens nothing.
-			const end = command.indexOf("\n", i);
-			i = end === -1 ? n : end;
-			continue;
-		}
-		if (ch === "$" && command[i + 1] === "'") {
-			// `$'…'` reads backslash escapes (`$'\''` is one quote), which this scanner does not model.
-			unsound();
-			return words;
-		}
-		if (ch === "'") {
-			const end = command.indexOf("'", i + 1);
-			if (end === -1) {
-				unsound(); // unterminated single quote: the rest is not a sound parse
-				return words;
-			}
-			cur += command.slice(i + 1, end);
-			inWord = true;
-			curQuoted = true;
-			i = end + 1;
-			continue;
-		}
-		if (ch === "`") {
-			unsound(); // backtick command substitution: not re-parsed
-			const end = command.indexOf("`", i + 1);
-			i = end === -1 ? n : end + 1;
-			continue;
-		}
-		if (ch === '"') {
-			i++;
-			let closed = false;
-			while (i < n) {
-				const c = command[i];
-				if (c === '"') {
-					closed = true;
-					i++;
-					break;
-				}
-				const continuation = continuationLength(command, i);
-				if (continuation > 0) {
-					i += continuation; // a line continuation inside double quotes appends nothing
-					continue;
-				}
-				if (c === "\\" && i + 1 < n && '\\"$`'.includes(command[i + 1])) {
-					cur += command[i + 1];
-					i += 2;
-					continue;
-				}
-				if (c === "$" && command[i + 1] === "(") {
-					// With a sink, a balanced body is set aside for its own reading and the word holds an expansion
-					// in its place, so the words after it stay sound (ADR-0014). Without one it is not re-parsed.
-					closers ??= sink === undefined ? null : closingParens(command);
-					const end = closers === null ? -1 : closers[i + 1];
-					if (sink !== undefined && end !== -1) {
-						sink.substitutions.push({ text: command.slice(i + 2, end), at: words.length });
-						cur += "$";
-						i = end + 1;
-						continue;
-					}
-					unsound();
-					i += 2;
-					continue;
-				}
-				cur += c;
-				i++;
-			}
-			if (!closed) unsound(); // unterminated double quote
-			inWord = true;
-			curQuoted = true;
-			continue;
-		}
-		if (ch === "\\" && i + 1 < n) {
-			const continuation = continuationLength(command, i);
-			if (continuation > 0) {
-				i += continuation; // an unquoted line continuation appends nothing and does not end the word
-				continue;
-			}
-			cur += command[i + 1];
-			inWord = true;
-			curQuoted = true;
-			i += 2;
-			continue;
-		}
-		if (ch === "<" || ch === ">") {
-			const next = command[i + 1];
-			if (ch === "<" && next === "<") {
-				flush();
-				unsound(); // here-document: body not re-parsed
-				i += 2;
-				continue;
-			}
-			// The `&` of `>&`/`<&` and the `|` of `>|` belong to the redirection, not a command operator.
-			const twoChar = ch === ">" ? next === ">" || next === "&" || next === "|" : next === "&" || next === ">";
-			// `<` and `<>` open their target for reading; `<&` only duplicates a descriptor.
-			redirection(twoChar ? 2 : 1, true, ch === "<" && next !== "&");
-			continue;
-		}
-		if (ch === "&" && command[i + 1] === ">") {
-			redirection(command[i + 2] === ">" ? 3 : 2, false); // `&>`/`&>>`: stdout and stderr, not a background `&`
-			continue;
-		}
-		if (ch === " " || ch === "\t" || ch === "\r") {
-			flush();
-			i++;
-			continue;
-		}
-		if (ch === "\n" || SHELL_OPERATORS.has(ch)) {
-			flush();
-			redirectTarget = false;
-			const two = ch + (command[i + 1] ?? "");
-			if (two === "&&" || two === "||" || two === ";;") {
-				words.push(two);
-				i += 2;
-			} else {
-				words.push(ch);
-				i++;
-			}
-			continue;
-		}
-		cur += ch;
-		inWord = true;
-		i++;
-	}
-	flush();
-	markReparsers(words);
+	const { words, stopped } = scanShell(command, sink);
+	if (!stopped) markReparsers(words);
 	return words;
 }
 

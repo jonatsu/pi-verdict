@@ -221,7 +221,8 @@ that owns it and re-exports the public names. Leaves at the bottom:
 ```mermaid
 flowchart BT
   subgraph knowledge [path, command and policy knowledge]
-    shellwords[shell-words: bash tokenizer, git and sh -c invocations]
+    shellscan[shell-scan: the single-pass shell tokenizer]
+    shellwords[shell-words: command segments, git and sh -c invocations]
     shell[shell: danger rules, allow shape]
     paths[paths: canonical forms, containment]
     agentdir[agent-dir: install anchor]
@@ -287,7 +288,7 @@ flowchart BT
   host --> index
 ```
 
-Inside a group, modules also import each other in order (for example `shell` imports `shell-words`, `floor` imports `shell`, and `rules` imports
+Inside a group, modules also import each other in order (for example `shell-words` imports `shell-scan`, `shell` imports `shell-words`, `floor` imports `shell`, and `rules` imports
 the other rule steps). In the host group, `runtime` builds the `GateRuntime` that every later module takes: the
 session state, the master switch, the debug flag and the host seams. Two seams are replaceable by a test: the
 handler budget reader, and the `clock` that times a subagent ask's window. `present` builds on `runtime`,
@@ -302,7 +303,13 @@ kind. Every notification goes through `notify`, which adds the `🛡️` prefix,
 tool-access adapter itself.
 
 `jev-adapter.ts` sits beside the gate as a second extension: it registers the jev classifier backend (ADR-0003),
-and the gate imports only helpers from it.
+and the gate imports only helpers from it. The host loads every file directly in `extensions/` as an extension, so the
+adapter's parts live in `extensions/pi-verdict/jev/`, one concern each: `transport` (endpoints, wire model and key
+sources per transport), `questions` (the decisions request body), `verdict-text` (the typed answer as `<verdict>` text,
+and back), `stream` (the HTTP call and its event stream) and `provider` (the provider and model records). Inside the
+gate directory they fall under the self-protection prefix of every install form; a sibling directory would load into
+the gate unprotected on a copy install (`relativeInstallTargets`, ADR-0005). The entry keeps the host wiring and
+re-exports the names the gate and the tests import from it.
 
 ## Planned changes
 
