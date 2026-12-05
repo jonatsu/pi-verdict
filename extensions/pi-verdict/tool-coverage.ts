@@ -1,4 +1,4 @@
-import { MUTATING_TOOL_NAMES, OBSERVING_TOOL_NAMES } from "./access.ts";
+import { hasCallShape, MUTATING_TOOL_NAMES, OBSERVING_TOOL_NAMES } from "./access.ts";
 import { isCommandTool } from "./command-call.ts";
 
 // ============================================================================
@@ -71,6 +71,14 @@ export function toolCoverageReport(
 		if (!anyField) noFields.push(tool.name);
 	}
 	return { noFields, untyped };
+}
+
+/** One-time session_start warning, or null: `tools` names a path or command tool, which the rule layer never
+ *  exempts by name, so the entry has no effect and its calls still reach the classifier. */
+export function shapedToolsWarning(userTools: readonly string[]): string | null {
+	const hit = userTools.filter(hasCallShape);
+	if (hit.length === 0) return null;
+	return `pi-verdict: tools lists ${hit.join(", ")}, which the gate reads by path or command; those entries are ignored, so write an allow rule instead`;
 }
 
 /** One-time session_start warning: a known side-effecting tool

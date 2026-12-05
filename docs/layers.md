@@ -42,7 +42,7 @@ The table gives each layer's decision in a line. The sections after it hold the 
 | 4a (end) | Softened floor ask | An ask on a layer-1 deny that a `floorOverrides` entry turned into an ask (ADR-0013). | `rule` |
 | 4b | Command-rule ask | An ask when a `commandRules` ask rule matches (ADR-0013). | `rule` |
 | 5 | Over-cap action ask | An ask on an action over `BASH_MAX_MATCH_LEN`, so no rule can allow an unread tail. | `rule` |
-| 6 | User `allow` rules and `tools` exemption | An allow from an `allow` regex that matches every form of every target, or from an exact `tools` name. | `rule` |
+| 6 | User `allow` rules and `tools` exemption | An allow from an `allow` regex that matches every form of every target, or from an exact `tools` name of a tool with no path or command. | `rule` |
 | 7 | Opaque ask | An ask on a known mutating call that names no extractable target (ADR-0009). | `rule` |
 | 8 | Floor grade, then classifier | The floor's own grade: allow, or gray. The gray zone goes to the model, which fails closed. | `rule` (floor allow), `classifier` or `fail-closed` |
 | 9 | Policy degradation | A withheld model allow, while `policyDegraded` holds (ADR-0010). | `degraded-policy` (on the ask paths) |
@@ -218,17 +218,19 @@ An action asks when its counted text exceeds `BASH_MAX_MATCH_LEN`. The counted t
 
 ## Layer 6: allow admission
 
-A user `allow` regex matches when it matches every known-tool target in every form the host can resolve it to. A `tools` entry matches an exact tool name. Either admits a call only when the rule layer can vouch for it. A refusal never denies. It skips layer 6, so the call goes on to layers 7 and 8, and a command reaches the classifier. The checks run even with `builtinDenyFloor: false`.
+A user `allow` regex matches when it matches every known-tool target in every form the host can resolve it to. A `tools` entry matches an exact tool name, and only for a tool the gate reads by neither path nor command: an entry naming `bash`, `read`, `write` or another such tool is ignored, and session start warns about it. Either admits a call only when the rule layer can vouch for it. A refusal never denies. It skips layer 6, so the call goes on to layers 7 and 8, and a command reaches the classifier. The checks run even with `builtinDenyFloor: false`.
 
 ```mermaid
 flowchart TD
   accTitle: When a user allow rule or tools entry admits a call
-  accDescr: A call is vouchable only when the policy is intact, the command directory is known, and the target is a literal project path with no code field. Then an allow regex or a tools name must match. A command admitted by a regex must also be one simple command whose operands the floor lets a read open. Every refusal skips layer 6 and the call continues to layers 7 and 8.
+  accDescr: A call is vouchable only when the policy is intact, the command directory is known, and the target is a literal project path with no code field. Then an allow regex or a tools name must match, and a tools name counts only for a tool with no path or command. A command admitted by a regex must also be one simple command whose operands the floor lets a read open. Every refusal skips layer 6 and the call continues to layers 7 and 8.
   Start(["Call reaches layer 6"]) --> Vouch{"Policy intact, command directory known,<br/>target a literal project path,<br/>no code field?"}
   Vouch -->|no| Skip["Layer 6 skips the call.<br/>Layers 7 and 8 decide, never a deny"]
   Vouch -->|yes| Match{"What matched?"}
   Match -->|"allow regex on every form<br/>of every target"| Cmd{"Bash or powershell command?"}
-  Match -->|"tools name"| Allow(["allow, source rule"])
+  Match -->|"tools name"| ToolShape{"A path or command tool?"}
+  ToolShape -->|yes| Skip
+  ToolShape -->|no| Allow(["allow, source rule"])
   Match -->|nothing| Skip
   Cmd -->|no| Allow
   Cmd -->|yes| Shape{"Shape: one simple command<br/>with no operator or write option?"}

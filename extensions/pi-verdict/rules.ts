@@ -1,6 +1,7 @@
 import {
 	codeText,
 	gradedTargets,
+	hasCallShape,
 	isGlobbed,
 	isOpaque,
 	multiTargetDetailSuffix,
@@ -397,9 +398,11 @@ function commandAdmitted(toolName: string, command: string, ctx: RuleContext): b
 
 /** Allows a tool listed in `tools` by exact name, after every deny-side layer (ADR-0009), on the same
  *  condition as a user `allow` rule. An eval cell is never exempt, because its code can do anything a
- *  command can. */
+ *  command can. A path or command tool is never exempt either: only an `allow` rule admits its calls, after
+ *  grading their targets or operands, so a `tools` entry naming one sends its calls to the classifier. */
 function toolsExemption(call: RuleCall, ctx: RuleContext): RuleResult | null {
-	if (!ctx.userRules.tools.includes(call.toolName) || codeText(call.access) !== null || !call.vouchable) return null;
+	if (!ctx.userRules.tools.includes(call.toolName) || hasCallShape(call.toolName)) return null;
+	if (codeText(call.access) !== null || !call.vouchable) return null;
 	return { verdict: "allow", reason: "user tools allow rule", rule: "user-tools" };
 }
 

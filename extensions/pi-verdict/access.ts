@@ -129,6 +129,12 @@ function inferUnknownShape(input: Record<string, unknown>): InferredText | null 
 	return null;
 }
 
+/** True for a tool the gate reads by path or by command line: a user allow of its calls must grade their
+ *  targets or operands, so naming it in `tools` never exempts it (ADR-0008). */
+export function hasCallShape(toolName: string): boolean {
+	return OBSERVING_TOOL_NAMES.has(toolName) || MUTATING_TOOL_NAMES.has(toolName) || isCommandTool(toolName);
+}
+
 /** `toolAccess(toolName, input): ToolAccess` — see the file banner above. */
 export function toolAccess(toolName: string, input: Record<string, unknown>): ToolAccess {
 	const scope = SCOPE_TOOL_NAMES.has(toolName);

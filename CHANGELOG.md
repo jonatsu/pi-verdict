@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `renderJevBar` takes a `DialogTheme` (`fg`, `bold`) instead of pi's `Theme`, and its legend wraps onto more rows when the terminal is too narrow for one, so the dialog's rows never exceed the width. At a normal width it still returns three rows. The bar no longer has a 10-cell minimum: it takes the terminal width down to one cell (capped at 48), so a narrow terminal never gets a row wider than itself.
 - The dialog shows the EXPLAIN-GATE answer as plain wrapped text instead of rendered Markdown, because the pi-coding-agent shim on omp no longer exports `getMarkdownTheme`.
 
+### Fixed
+
+- A `tools` entry naming a path or command tool (`bash`, `powershell`, `read`, `write`, `edit`, `grep` and the rest of the tool-access adapter's file tools) no longer exempts that tool's calls in layer 6. Before, `tools: ["bash"]` allowed every command the deny-side layers let through with no model call, `python3 -c …` and `curl … -o` included, skipping the operand grading that a user `allow` rule applies (ADR-0008). Such an entry is now ignored, the call goes on to layers 7 and 8 and the classifier, and session start warns once that names the ignored entries and points to `allow`. The policy is not degraded, because ignoring the entry only narrows the gate. Migration: replace such an entry with an `allow` regex for the commands or paths you trust.
+
 ## [0.30.0] - 2026-12-05
 
 ### Fixed

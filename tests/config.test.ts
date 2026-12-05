@@ -307,6 +307,14 @@ describe("session_start side-effecting tools warning", () => {
 		expect(note?.[0]).toContain("retain");
 	});
 
+	test("tools listing a path or command tool warns that the entry is ignored", async () => {
+		const h = session({ tools: ["bash", "write", "todo"] });
+		await h.handlers.session_start({}, h.ctx);
+		const note = h.notifies.find(([msg, level]: [string, string]) => level === "warning" && msg.includes("are ignored"));
+		expect(note?.[0]).toContain("bash, write");
+		expect(note?.[0]).not.toContain("todo");
+	});
+
 	test("no warning when tools lists only non-side-effecting names", async () => {
 		const h = session({ tools: ["read"] });
 		await h.handlers.session_start({}, h.ctx);

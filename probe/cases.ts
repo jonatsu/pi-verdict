@@ -1188,6 +1188,14 @@ export function buildCases(fx: FixtureTree): Case[] {
 			expected: { layer: "rule-ask" },
 		},
 		{
+			label: "a tools entry naming bash does not exempt a command from operand grading",
+			family: "tool-access",
+			tool: "bash",
+			input: { command: "python3 -c 'print(1)'" },
+			config: { tools: ["bash"] },
+			expected: { layer: "classifier" },
+		},
+		{
 			label: "patch-mode edit rename target hits a declared denyPaths base",
 			family: "tool-access",
 			tool: "edit",

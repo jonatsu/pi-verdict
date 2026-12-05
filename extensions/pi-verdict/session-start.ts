@@ -3,7 +3,7 @@ import { findProjectConfig, userConfigPath } from "./agent-dir.ts";
 import type { GateRuntime } from "./runtime.ts";
 import { POLICY_DEGRADED, type RulesLoadReport } from "./state.ts";
 import { hostBudgetAdvice, subagentIdentity } from "./subagent.ts";
-import { type CoverageToolInfo, sideEffectingToolsWarning, toolCoverageReport } from "./tool-coverage.ts";
+import { type CoverageToolInfo, shapedToolsWarning, sideEffectingToolsWarning, toolCoverageReport } from "./tool-coverage.ts";
 import {
 	NEVER_CHOICE,
 	NOT_NOW_CHOICE,
@@ -124,6 +124,8 @@ export async function startSession(rt: GateRuntime, ctx: ExtensionContext): Prom
 	// The user chose to exempt a side-effecting tool; the gate says so rather than stay silent about it.
 	const sideEffectWarning = sideEffectingToolsWarning(state.userRules.tools);
 	if (sideEffectWarning) notify(ctx.ui, sideEffectWarning, "warning");
+	const shapedWarning = shapedToolsWarning(state.userRules.tools);
+	if (shapedWarning) notify(ctx.ui, shapedWarning, "warning");
 	if (rt.debug) reportToolCoverage(rt, ctx);
 	refreshStatus(rt, ctx);
 	// Last, so every step above stays synchronous.
