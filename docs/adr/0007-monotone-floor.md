@@ -10,7 +10,7 @@ date: 2026-10-04
 The `git-push-force` floor rule was rewritten (fork, 2026-10-04) from a raw-string regex to a
 shell-word view, so it could tell an argument from a command: `git push origin 'a&b' --force` is a
 genuine force push (the old `[^;|&]*` class stopped at the quoted `&`), while
-`git commit -m '… git push --force …'` is not, although the raw text contains the pattern. The 2026-10-04 architecture audit (`research/2026-10-04-architecture-review.md`, finding F4) found the result **non-monotone**: the word view models
+`git commit -m '… git push --force …'` is not, although the raw text contains the pattern. The 2026-10-04 architecture audit found the result **non-monotone**: the word view models
 the shell less faithfully than the regex it replaced, and every spot where its model is weaker than
 the shell is a **bypass** — `$( … )` inside double quotes, `eval`, `env -S`, a `sh -c` template that
 forwards `$1`, recursion past the depth cap, a backtick substitution, `bash -o pipefail -c`, a `+`

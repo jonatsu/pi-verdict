@@ -1,7 +1,6 @@
 # cc-safety-net built-in rules and switches, compared with pi-verdict
 
-Read on 2026-11-02 from cc-safety-net 2.7.1, commit `755a548` (https://github.com/kenryu42/cc-safety-net, MIT), and from the user's
-agent-setup repository at the same date. Citations are `path:line` in cc-safety-net at that commit unless they name another repository.
+Read on 2026-11-02 from cc-safety-net 2.7.1, commit `755a548` (https://github.com/kenryu42/cc-safety-net, MIT). Citations are `path:line` in cc-safety-net at that commit unless they name another repository.
 This note is the research input to `TODO.md` item 9 (configurable command rules and per-rule overrides of the floor);
 `research/2026-11-02-cc-safety-net.md` covers the tool's architecture. "Inferred" marks a statement not traced in full.
 
@@ -77,20 +76,11 @@ and the first matching rule wins (`src/cli/rule/doc.ts:7-15`). A rule only adds 
 - A broken rulebook drops that rulebook only; a broken `rule.json` drops its scope; nothing is denied for bad config (`SECURITY.md:22`).
   Rulebooks are not tamper-protected (`SECURITY.md:23`).
 
-## 5. The user's setup (agent-setup)
+## 5. Raw-text regexes against rulebooks
 
-- cc-safety-net runs at the standard level with `CC_SAFETY_NET_PARANOID_INTERPRETERS=1` (global mise config). Its policy turns
-  `secret.ext.asc` off (`cc-safety-net/policy.json`), and `scripts/safety-net.sh pki` turns `secret.ext.pem` and
-  `secret.ext-pattern.key` off for a while, because agents in one project handle `.pem` test keys.
-- Two rulebooks, about 50 rules with fixtures:
-  - `local-overrides`: git staging and bypasses (`add -A/-u/./:/`, `commit -a`, `--no-verify` on commit and push, `push --delete`,
-    `checkout .`), docker and podman prunes and volume removal, `find -delete/-exec/-ok`, `fd -x/-X`, `npm publish`,
-    `npm unpublish --force`, global installs for npm, pnpm, yarn and bun, supply-chain cooldown bypasses, `gh repo delete`,
-    `gh release delete`, `gh pr merge`, `rg -r`, and systemctl verbs that stay blocked even with `--user`;
-  - `systemctl-system`: lifecycle verbs on system units (version 2 rules with `exclude_args: ["--user"]`).
-- The deployed pi-verdict policy (`agents/omp/pi-verdict.json`) re-expresses most of these as about 55 hand-written `deny` regexes over
-  raw text. They match quoted text, can miss reordered global options, and the `systemctl` regex also denies `systemctl --user restart`,
-  because a regex cannot express the `--user` exception.
+- A gate policy written as `deny` regexes over raw command text matches quoted text and can miss reordered global options.
+- A `systemctl` regex cannot express a `--user` exception, so it also denies `systemctl --user restart`. A rulebook rule with
+  `exclude_args: ["--user"]` can.
 
 ## 6. Differences from pi-verdict's built-in rules
 
@@ -116,12 +106,12 @@ and the first matching rule wins (`src/cli/rule/doc.ts:7-15`). A rule only adds 
 ## 7. What this means for item 9
 
 - The rulebook rule shape is a proven base: adopting its fields (`command`, `subcommand`, `block_args`, `match.command_path`,
-  `any_args`, `exclude_args`, `reason`) lets agent-setup move its rulebooks across nearly unchanged, and `exclude_args` is what the
-  `systemctl --user` case needs. pi-verdict adds `action: "ask"` (user decision of 2026-11-02).
+  `any_args`, `exclude_args`, `reason`) lets existing cc-safety-net rulebooks move across nearly unchanged, and `exclude_args` is what the
+  `systemctl --user` case needs. pi-verdict adds `action: "ask"` (decided 2026-11-02).
 - The `tests` fixtures give each rulebook its own checks; pi-verdict could run them at load or through a CLI, as `rule verify` does.
 - Per-rule overrides of the floor need a non-overridable set like cc-safety-net's catastrophic ids; for pi-verdict that is at least
   self-protection and `rm-root`.
-- The `.pem` case needs a path-scoped exemption like `secret_protection.allow_paths`: pi-verdict's S0 tier already denies every read
+- Test keys in a project need a path-scoped exemption like `secret_protection.allow_paths`: pi-verdict's S0 tier already denies every read
   and write of a `*.pem` file anywhere, and only `builtinDenyFloor: false` lifts it today.
 - Candidates for new built-in floor rules, each to be weighed under the 80/20 rule against the classifier, which already sees these calls:
   `git push --delete/--mirror`, `git branch -D`, `git tag -d`, `git stash drop`, cloud metadata requests and `curl` uploads.

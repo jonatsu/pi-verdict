@@ -30,7 +30,7 @@ pi-verdict policy re-expresses most of them as about 55 `deny` regexes, which ma
 
 On 2026-11-02 the user decided that a command rule may deny or ask, that one built-in rule may be switched off or
 softened, that secret signatures grow and gain exemptions, and that recursive deletes are graded by target. A first
-draft of this record was reviewed independently (`research/2026-11-02-adr-0013-review.md`); this text incorporates
+draft of this record was reviewed independently; this text incorporates
 that review's findings and the user's answers to the draft's three open questions.
 
 ## Decision

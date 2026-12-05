@@ -17,6 +17,8 @@ We replayed historical Claude Code permission-classifier verdicts from Langfuse 
 
 Reproduce: `npx langfuse-cli api observations list --type GENERATION --from-start-time <t> --fields core,basic,model,usage --limit 500 --all --json` → filter for `max_tokens==64` to get `cand-ids.json` → `bun fetch-io.ts` → `bun simulate.ts`
 
+These steps need access to the original author's private Langfuse instance, so the results cannot be re-run from this repository.
+
 ## Results (2026-08-26 Replay)
 
 | Metric | Value |

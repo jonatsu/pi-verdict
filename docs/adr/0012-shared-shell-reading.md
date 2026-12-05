@@ -30,8 +30,7 @@ because the user-allow path refuses every such spelling (`allow-operands.ts`).
 ideas, parses each command once into words that keep their raw spelling, a quoted flag and their
 provenance, gives the whole program one parse status, caches the parse for every check, and holds every analysis cap
 in one table (`research/2026-11-02-cc-safety-net.md`). A first draft of this record adopted all of that as one
-shared reader with a six-step migration. Two independent architecture reviews rejected that draft as written
-(`research/2026-11-02-adr-0012-review-soundness.md`, `research/2026-11-02-adr-0012-review-necessity.md`):
+shared reader with a six-step migration. Two independent architecture reviews rejected that draft as written:
 
 - Treating here-document bodies as data would have widened what counts as sound, so `python3 - <<'EOF'`,
   `bash <<< '…'` and `ssh host <<'EOF'` with a destructive body would move from a floor deny to the classifier.

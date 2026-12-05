@@ -52,7 +52,7 @@ Items keep their numbers, since other documents cite them.
 7. [ ] **Follow code the agent wrote into its execution** (plan item 10), after item 5.
 8. [ ] **OS-level sandboxing** (`docs/plans/os-level-sandboxing-draft.md`), a separate track. Under the user's 80/20 rule for gate hardening, the sandbox contains the obfuscation residuals the gate accepts (ADR-0009). Its first branch, documenting how to run omp inside an existing sandbox, can land at any point; a built-in sandbox waits for item 5.
 9. [x] **Configurable command rules, per-rule floor overrides, secret signatures and graded recursive deletes** (ADR-0013, v0.27.0). Build judgement calls and residuals are recorded in the ADR. Research inputs: `research/2026-11-02-cc-safety-net.md`, `research/2026-11-02-cc-safety-net-rules.md`.
-10. [x] **Deny a shell command that reads a secret file** (ADR-0014, v0.28.0). Reviews: `research/2026-11-10-adr-0014-review.md`; residuals are in the ADR.
+10. [x] **Deny a shell command that reads a secret file** (ADR-0014, v0.28.0). Residuals are in the ADR.
 
 ## Later
 

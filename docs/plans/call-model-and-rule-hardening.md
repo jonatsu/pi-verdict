@@ -403,7 +403,7 @@ a bash command there are five readings:
 Path expansion differs too. `expandHome` and `classifyPath` expand `~` only. `denyPathForms` (`:1755`) also expands
 `$HOME`, and `bashDirectoryTargets` expands `$HOME` and `$PI_CODING_AGENT_DIR`. None of them expands `${HOME}`. Item
 1a exists because of this, and the earlier audit traced the out-of-scope walker and dangling-link defects to the same
-cause: each needed one fix per layer (`research/2026-10-04-architecture-review.md`, F4 and F10). The tool-access
+cause: each needed one fix per layer (the 2026-10-04 architecture audit). The tool-access
 plan's adapter (`toolAccess`, its Phase 2) unifies what a *file* call touches, but it leaves `command` as an opaque
 string.
 
@@ -584,7 +584,7 @@ cwd is missing.
 
 **Problem.** `extensions/pi-verdict.ts` holds about eleven concerns in 6,285 lines (4,788 when the finding was
 written): shell lexing, path resolution, configuration and trust, the floor, self-protection, `denyPaths`, the
-classifier transport, the cascade, the dialog, the footer and the wiring (`research/2026-10-04-architecture-review.md`, F11). Module-level state that tests cannot
+classifier transport, the cascade, the dialog, the footer and the wiring (the same audit). Module-level state that tests cannot
 vary, such as `HOME_RULE_ROOTS` and `CASE_INSENSITIVE_FS`, lives at import time.
 
 **Loader facts, verified 2026-10-05.** Both hosts load every `.ts` or `.js` file directly inside `extensions/` as a

@@ -197,7 +197,7 @@ because a `read` of such a file turns from a deny into a rule allow:
   `dotenv run`). These are ordinary ways to run code with its secrets; the classifier decides them. Decided by
   the user on 2026-11-10.
 - **Reuse the allow side's operand reader.** Its over-extraction denies `scp -i`, `rsync -e "ssh -i …"` and
-  `--exclude=.env` (architecture review, `research/2026-11-10-adr-0014-review.md`, F1).
+  `--exclude=.env` (found in the architecture review).
 
 ## Consequences
 
@@ -231,8 +231,7 @@ because a `read` of such a file turns from a deny into a rule allow:
 
 ## Implementation amendments (2026-11-10)
 
-The build's code review and its security review (`research/2026-11-10-adr-0014-review.md` records the design
-reviews; the build reviews are summarized here) changed these points. Each only adds denies or bounds a cost.
+The build's code review and its security review (summarized here) changed these points. Each only adds denies or bounds a cost.
 
 - **Unsound segments.** A segment that re-parses its words (`eval`, `env -S`) is skipped, and the segments after
   it are still read, so a decoy `grep -rl eval src; cat .env` denies. A shell's `-c` script is read permissively:

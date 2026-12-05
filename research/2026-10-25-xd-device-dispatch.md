@@ -4,8 +4,8 @@ Read date: 2026-10-25. Read-only research behind the rule allow for `xd://` devi
 
 ## Sources and pins
 
-- omp installed: `omp/18.12.6`. The source clone `.scratch/research/oh-my-pi` declares `18.12.6` in `packages/coding-agent/package.json`, the tag `v18.12.6` recorded in [2026-10-24-host-code-loading-paths.md](2026-10-24-host-code-loading-paths.md). Versions match.
-- Citation prefixes. `CA` = `.scratch/research/oh-my-pi/packages/coding-agent/src`. `TUI` = `.scratch/research/oh-my-pi/packages/tui/src`.
+- omp: `omp/18.12.6`, read from the oh-my-pi source at tag `v18.12.6` (the same tag as [2026-10-24-host-code-loading-paths.md](2026-10-24-host-code-loading-paths.md)).
+- Citation prefixes. `CA` = oh-my-pi v18.12.6, `packages/coding-agent/src`. `TUI` = oh-my-pi v18.12.6, `packages/tui/src`.
 - Nothing was executed against the host. "Inferred" marks a statement derived from reading code paths.
 
 ## Summary

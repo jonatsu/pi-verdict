@@ -8,7 +8,7 @@ date: 2026-10-04
 ## Background
 
 The user `allow` layer tests **raw command text** (ADR-0006's ordering keeps it after `deny` and
-`denyPaths`). The 2026-10-04 architecture audit (`research/2026-10-04-architecture-review.md`, F2)
+`denyPaths`). The 2026-10-04 architecture audit
 found that a regex anchored on the first word therefore admits a whole **compound command**: with
 `allow: ["^ls\\b"]`, the commands
 

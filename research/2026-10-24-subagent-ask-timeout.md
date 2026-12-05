@@ -1,9 +1,9 @@
 # Subagent ask visibility on the root session (live repro, omp 18.12.6)
 
-Date: 2026-10-24. Host: omp 18.12.6 (omp source tag v18.12.6 under `.scratch/research/oh-my-pi`). Extension: working tree at
+Date: 2026-10-24. Host: omp 18.12.6 (oh-my-pi source tag `v18.12.6`). Extension: working tree at
 HEAD `4001c97` (the tree moved under the investigation from other commits; line numbers below are for that HEAD).
 Method: interactive omp in tmux (200x50), throwaway agent dir + project under `/tmp`, `denyPaths: [<proj>/secret]`,
-`audit: true`, `subagentAskTimeoutMs: 90000`, `--tools read,task`, copies of the user's `config.yml` (no
+`audit: true`, `subagentAskTimeoutMs: 90000`, `--tools read,task`, a copy of a `config.yml` (no
 `extensionHandlers` key, so the host default of 30 000 ms applies). Pane polled every second.
 
 ## Verdict
@@ -41,8 +41,8 @@ Pane lines (v1, 22:28:22):
  → Yes / No / No, with explanation…
 ```
 
-The user's own logs fit the same mechanism: their `~/.omp/agent/config.yml` has no `extensionHandlers` key, the omp logs
-hold `Extension handler timed out` for the installed copy on 2026-10-20 and 2026-10-24, and a `human` answer at 59.4 s is
+Logs from an installed copy fit the same mechanism: its `config.yml` has no `extensionHandlers` key, the omp logs
+hold `Extension handler timed out`, and a `human` answer at 59.4 s is
 28+ s after the call was already blocked.
 
 ## Root cause
@@ -65,7 +65,7 @@ hold `Extension handler timed out` for the installed copy on 2026-10-20 and 2026
    "Cancelling a subagent run closes its pending root dialog") cannot trigger on omp 18.12.6 for the same reason; not
    tested live.
 5. The documented requirement, `toolCallTimeoutMs >= subagentAskTimeoutMs + 60000` (`docs/configuration.md`,
-   `USER_CONFIG_TEMPLATE` hint in `config.ts:187`), is not met on the user's install, and nothing detects it.
+   `USER_CONFIG_TEMPLATE` hint in `config.ts:187`), is not met under the host default, and nothing detects it.
 
 Consequences seen by the user: the subagent is blocked about 30 s after the ask with a message that names an extension
 timeout rather than a pending ask; the dialog can only be answered into a dead call; retries by the subagent stack more
@@ -74,7 +74,7 @@ stale dialogs behind it (serialized by `serializeDialog`, `subagent.ts:29`); the
 ## Fix proposal (not implemented)
 
 1. Immediate, no code: set `extensionHandlers.toolCallTimeoutMs: 120000` (>= `subagentAskTimeoutMs + 60000`) in the omp
-   `config.yml` that the agent-setup repository deploys. Verified by run v4 (45 s answer works, no timeout).
+   `config.yml`. Verified by run v4 (45 s answer works, no timeout).
 2. Code, minimal: bound the dialog by the host's budget so it never outlives the call. In `index.ts:1029-1031` replace
    the deadline with `min(subagentAskTimeoutMs, hostHandlerBudgetMs - elapsedSinceHandlerStart - margin)`, with
    `hostHandlerBudgetMs` a new user-only config key defaulting to 30 000 (mirrors omp's default; documented next to

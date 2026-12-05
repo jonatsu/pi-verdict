@@ -10,6 +10,8 @@ We cross-replayed Bash tool calls (746 across 1,027 tool calls) from all real se
 - Its allowlist: extracted from its `src/rules/builtins.ts` (50 unconditional + 9 conditional — **narrower than this repository’s 78+9**)
 - Reproduce: `cd ~/tmp/ast-lab && npm i web-tree-sitter@0.26.11 tree-sitter-bash@0.25.1 && bun measure.ts` (path is in the script header)
 
+These steps need the original author's private session logs, so the results cannot be re-run from this repository.
+
 ## Results (2026-08-26 Replay)
 
 | Metric | Value |
