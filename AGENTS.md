@@ -46,7 +46,7 @@ They condense the global `coding-standards` skill for this repository and win wh
 Two independent extensions in `extensions/` (no `src/`, no build step; TypeScript is shipped as-is). `package.json` → `"pi": {"extensions": ["./extensions"]}` makes the host auto-load **both**: it scans one level and loads `jev-adapter.ts` and `pi-verdict/index.ts`, never a sibling module. The gate is split into sibling modules under `extensions/pi-verdict/`, one concern each (the module map below). Never add `extensions/index.ts` or a `package.json` inside `extensions/pi-verdict/`.
 
 - `extensions/pi-verdict/index.ts`. Default export `autoMode(pi, deps: AutoModeDeps = {})` (flags, hook wiring) and explicit re-exports of the public names (never `export *`).
-- Modules, leaves first (each imports only modules above it, never `index.ts`): `shell-words` (shell-word view: tokenizer, command segments, git and `sh -c` invocations), `shell` (bash rule layer), `paths` (canonical forms), `floor-overrides` (per-rule floor overrides and their scope), `agent-dir` (anchor), `command-rules` (command rules: rulebook loader and word matcher), `trust`, `config` (user rules and template), `floor` (path sensitivity), `git-reach` (whether an allowed git call stays in the project), `allow-operands` (what a user allow may admit), `delete-grade` (recursive deletes graded by target), `secret-reads` (shell commands that read a secret file), `shell-state` (which user allows the session's persistent shell state voids), `access` (host path spelling, tool-access adapter), `action-line` (a call as a transcript line), `deny-paths`, `redaction` (protected-path redactor), `code-loading`, `self-protection`, `completion` (host completion binding), `model-call` (one model call, temperature policy), `classifier` (prompts, transcript, classify loop), `rules` (`classifyByRules`), `audit`, `state` (`SessionState`), `adjudicate`, `explain`, `subagent`, `model-roles`, `runtime`, `root-ui`, `ui/` (`dialog`, `footer`, `status`), `present`, `session-start`, `master-switch`, `ui/config-editor`, `tool-call`. `agent-dir.ts` names the gate's install location (`OWN_FILE_PATH`), so it MUST stay directly in `extensions/pi-verdict/` beside `index.ts`; a test pins that.
+- Modules, leaves first (each imports only modules above it, never `index.ts`): `clock` (the clock a subagent ask's window reads; tests replace it), `shell-words` (shell-word view: tokenizer, command segments, git and `sh -c` invocations), `shell` (bash rule layer), `paths` (canonical forms), `floor-overrides` (per-rule floor overrides and their scope), `agent-dir` (anchor), `command-rules` (command rules: rulebook loader and word matcher), `trust`, `config` (user rules and template), `floor` (path sensitivity), `git-reach` (whether an allowed git call stays in the project), `allow-operands` (what a user allow may admit), `delete-grade` (recursive deletes graded by target), `secret-reads` (shell commands that read a secret file), `shell-state` (which user allows the session's persistent shell state voids), `access` (host path spelling, tool-access adapter), `action-line` (a call as a transcript line), `deny-paths`, `redaction` (protected-path redactor), `code-loading`, `self-protection`, `completion` (host completion binding), `model-call` (one model call, temperature policy), `classifier` (prompts, transcript, classify loop), `rules` (`classifyByRules`), `audit`, `state` (`SessionState`), `adjudicate`, `explain`, `subagent`, `model-roles`, `runtime`, `root-ui`, `ui/` (`dialog`, `footer`, `status`), `present`, `session-start`, `master-switch`, `ui/config-editor`, `tool-call`. `agent-dir.ts` names the gate's install location (`OWN_FILE_PATH`), so it MUST stay directly in `extensions/pi-verdict/` beside `index.ts`; a test pins that.
 - `extensions/jev-adapter.ts`. Default export `jevAdapter(pi)`. Registers provider `typesafe` / model `typesafe/jev-latest` (non-generative "typed decision" classifier backend, ADR-0003). Inert without `pi.registerProvider`. Gate modules value-import its helpers, never the extension.
 
 **Host hooks**: flags `auto-mode` (default on), `auto-mode-model`, `auto-mode-debug` (or `PI_AUTO_MODE_DEBUG=1`); `session_start` → `session-start.ts` (trust prompt, `SessionState.reset()`, audit prune); `tool_call` → `tool-call.ts`; `/automode` (on|off|status) and toggle shortcut (default `ctrl+shift+a`) → `master-switch.ts`; `/verdict` (needs UI) → `ui/config-editor.ts`.
@@ -73,7 +73,7 @@ Two independent extensions in `extensions/` (no `src/`, no build step; TypeScrip
 | Path | Purpose |
 | --- | --- |
 | `extensions/` | Shipped runtime code (the two extensions above) |
-| `tests/` | `bun:test` suites, one per extension file |
+| `tests/` | `bun:test` suites, one file per concern; shared harness in `tests/helpers/` |
 | `probe/` | The shared gate-testing contract: `cases.ts` (the case table), `probe.ts` (three-run runner), `fixtures.ts`, `consumer-policy.json`, `README.md`. Dev artifact; not shipped |
 | `dev-tools/` | `provenance.ts`, `coverage.ts` (generates `docs/coverage.md`), `release-check.ts`, `release-notes.ts` (prints a version's CHANGELOG section), `replay.ts` (re-runs recorded gray-zone calls against the current build), `rules-verify.ts` (runs rulebook fixtures against the command-rule matcher). Dev artifacts; not shipped |
 | `docs/` | Reference docs, plans and ADRs (routed in "Where to Read"); `agents/` is skill config, not product docs |
@@ -87,7 +87,7 @@ Two independent extensions in `extensions/` (no `src/`, no build step; TypeScrip
 bun install                 # use --frozen-lockfile in CI; bun.lock must match package.json
 bun run typecheck           # tsc --noEmit -p tsconfig.json (extensions/, probe/, dev-tools/)
 bun test                    # all tests
-bun test tests/pi-verdict.test.ts
+bun test tests/deny-paths.test.ts
 bun test -t "<substring>"   # filter by test name
 bun run probe               # the shared case-table contract; --filter "<label>" runs a subset
 bun run coverage            # regenerate docs/coverage.md from probe/cases.ts
@@ -107,7 +107,7 @@ bun run rules-verify        # run rulebook `tests` fixtures against the command-
 - Host path spellings are graded through `hostPathForms` (raw form plus omp's `expandPath`, read selectors, `?q=` image questions, shell-escaped spaces, WSL drive aliases); ADR-0009 records the accepted residual spellings. Add a spelling there, not in a single layer.
 - Scope tools (`SCOPE_TOOL_NAMES`: `grep`, `find`, `ls`, `glob`, `ast_grep`, `ast_edit`) have subtree semantics; an empty path is the cwd. A target holding a glob metacharacter never yields a rule allow, except an in-project `glob` listing.
 - Regexes in rules are capped at `BASH_MAX_MATCH_LEN=8192`; longer commands fall through to the over-cap ask.
-- DI seams beyond `AdjudicateEnv`: `autoMode(pi, {compatLoader, hostHandlerBudget})`; `streamDecisions(…, fetcher = fetch)` and `createJevProvider(keyResolver, fetcher)` inject `fetch`.
+- DI seams beyond `AdjudicateEnv`: `autoMode(pi, {compatLoader, hostHandlerBudget, clock})`; `streamDecisions(…, fetcher = fetch)` and `createJevProvider(keyResolver, fetcher)` inject `fetch`.
 - Notifications: deny/ask always notify; a classifier allow only with `notifyAllows`; mechanical allows are silent.
 
 ## Important Files
@@ -127,7 +127,7 @@ bun run rules-verify        # run rulebook `tests` fixtures against the command-
 
 ## Testing & QA
 
-- Runner `bun:test`. `tests/` is **not** typechecked; `probe/` and `dev-tools/` are (they are `tsc`-included and biome-strict). No coverage threshold. Harness, fixtures and test-writing rules: `.agents/rules/pv-tests.md`.
+- Runner `bun:test`. Test files are **not** typechecked, but `tests/helpers/` is; `probe/` and `dev-tools/` are (they are `tsc`-included and biome-strict). No coverage threshold. Harness, fixtures and test-writing rules: `.agents/rules/pv-tests.md`.
 - `bun run probe` is the shared case-table contract (see `probe/README.md`): one case asserts the layer that decides a call, across three runs (A headless, B interactive, C consumer policy). `docs/coverage.md` is generated from the case table and CI checks it fresh.
 - `research/` sims need external data (a private Langfuse instance / local session logs) and aren't reproducible offline; don't run them as part of QA.
 
