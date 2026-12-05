@@ -1,5 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { findProjectConfig, userConfigPath } from "./agent-dir.ts";
+import { notify } from "./notify.ts";
 import { publishRootUi, releaseRootUi } from "./root-ui.ts";
 import type { GateRuntime } from "./runtime.ts";
 import { POLICY_DEGRADED, type RulesLoadReport } from "./state.ts";
@@ -24,14 +25,15 @@ import { refreshStatus } from "./ui/status.ts";
 /** Notifies what a rules load or reload reports: skipped values, a bad toggle shortcut, a degraded policy. */
 export function reportLoadWarnings(report: RulesLoadReport, ctx: ExtensionContext): void {
 	if (report.skipped.length > 0) {
-		ctx.ui.notify(
+		notify(
+			ctx.ui,
 			`pi-verdict: skipped ${report.skipped.length} invalid config value(s) in config (${userConfigPath()}${report.project?.applied ? ` + ${report.project.path}` : ""}): ${report.skipped.join(", ")}`,
 			"warning",
 		);
 	}
-	if (report.shortcutWarning) ctx.ui.notify(`pi-verdict: ${report.shortcutWarning}`, "warning");
+	if (report.shortcutWarning) notify(ctx.ui, `pi-verdict: ${report.shortcutWarning}`, "warning");
 	// The degraded state's own warning: a parse failure skips no single value, so the count above would miss it.
-	if (report.degraded) ctx.ui.notify(POLICY_DEGRADED.sessionWarning, "warning");
+	if (report.degraded) notify(ctx.ui, POLICY_DEGRADED.sessionWarning, "warning");
 }
 
 /** Reloads the rules after a config edit, honoring this session's trust grant, and redraws the footer. */
@@ -61,10 +63,10 @@ async function askProjectTrust(rt: GateRuntime, ctx: ExtensionContext, pp: strin
 	if (choice === TRUST_CHOICE) {
 		rt.sessionTrustedRoot = root;
 		const err = recordTrust(root, "trusted", pp, rt.state.agentDir);
-		if (err) ctx.ui.notify(`pi-verdict: trust decision not saved (${err}) — applies to this session only`, "warning");
+		if (err) notify(ctx.ui, `pi-verdict: trust decision not saved (${err}) — applies to this session only`, "warning");
 	} else if (choice === NEVER_CHOICE) {
 		const err = recordTrust(root, "untrusted", pp, rt.state.agentDir);
-		if (err) ctx.ui.notify(`pi-verdict: trust decision not saved (${err}) — you will be asked again`, "warning");
+		if (err) notify(ctx.ui, `pi-verdict: trust decision not saved (${err}) — you will be asked again`, "warning");
 	}
 	// Dismissed, or "not now": nothing is recorded, and the project config stays unapplied this session.
 }
@@ -80,7 +82,7 @@ function reportToolCoverage(rt: GateRuntime, ctx: ExtensionContext): void {
 	if (coverage.noFields.length > 0)
 		parts.push(`no declared path/code/command field, stays classifier-only: ${coverage.noFields.join(", ")}`);
 	if (coverage.untyped.length > 0) parts.push(`unrecognized field type: ${coverage.untyped.map((u) => `${u.tool}.${u.field}`).join(", ")}`);
-	if (parts.length > 0) ctx.ui.notify(`🛡️ pi-verdict: tool coverage — ${parts.join("; ")}`, "info");
+	if (parts.length > 0) notify(ctx.ui, `pi-verdict: tool coverage — ${parts.join("; ")}`, "info");
 }
 
 /** Warns once per session when omp's handler budget would end a subagent's ask before `subagentAskTimeoutMs`. */
@@ -91,7 +93,7 @@ async function warnShortHostBudget(rt: GateRuntime, ctx: ExtensionContext): Prom
 	const advice = hostBudgetAdvice(state.userRules.subagentAskTimeoutMs, await rt.hostHandlerBudget(ctx));
 	if (advice) {
 		state.hostBudgetWarned = true;
-		ctx.ui.notify(`🛡️ pi-verdict: subagent asks will expire early: ${advice}`, "warning");
+		notify(ctx.ui, `pi-verdict: subagent asks will expire early: ${advice}`, "warning");
 	}
 }
 
@@ -110,15 +112,16 @@ export async function startSession(rt: GateRuntime, ctx: ExtensionContext): Prom
 	const report = state.reset(ctx.cwd, rt.sessionTrustedRoot);
 	state.audit?.prune(); // #54: keeps the most recent session files only
 	reportLoadWarnings(report, ctx);
-	if (report.project?.applied) ctx.ui.notify(`pi-verdict: project overrides applied from ${report.project.path}`, "info");
+	if (report.project?.applied) notify(ctx.ui, `pi-verdict: project overrides applied from ${report.project.path}`, "info");
 	if (report.project && !report.project.trusted)
-		ctx.ui.notify(
+		notify(
+			ctx.ui,
 			`pi-verdict: project config ${report.project.path} ignored — project not trusted (decisions: ${trustStorePath(state.agentDir)})`,
 			"info",
 		);
 	// The user chose to exempt a side-effecting tool; the gate says so rather than stay silent about it.
 	const sideEffectWarning = sideEffectingToolsWarning(state.userRules.tools);
-	if (sideEffectWarning) ctx.ui.notify(sideEffectWarning, "warning");
+	if (sideEffectWarning) notify(ctx.ui, sideEffectWarning, "warning");
 	if (rt.debug) reportToolCoverage(rt, ctx);
 	refreshStatus(rt, ctx);
 	// Last, so every step above stays synchronous.

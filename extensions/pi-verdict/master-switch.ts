@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { UserRules } from "./config.ts";
+import { notify } from "./notify.ts";
 import type { GateRuntime } from "./runtime.ts";
 import { type FallbackStats, POLICY_DEGRADED } from "./state.ts";
 import { refreshStatus } from "./ui/status.ts";
@@ -35,7 +36,7 @@ function statusText(rt: GateRuntime, toggleHint: string): string {
 	const policy = state.policyDegraded ? `\n${POLICY_DEGRADED.status}` : "";
 	const denyPaths = state.userRules.denyPaths.length > 0 ? `\ndenyPaths: ${state.userRules.denyPaths.length} active` : "";
 	const audit = state.audit ? `\naudit: on → ${state.audit.dir}` : "";
-	return `${rt.enabled ? "🛡️ Auto Mode: on" : "Auto Mode: off"}${policy}${overridesLine(state.userRules)}${denyPaths}${audit}${fallbackHint(rt)}\nUsage: /automode on|off${toggleHint}`;
+	return `${rt.enabled ? "Auto Mode: on" : "Auto Mode: off"}${policy}${overridesLine(state.userRules)}${denyPaths}${audit}${fallbackHint(rt)}\nUsage: /automode on|off${toggleHint}`;
 }
 
 /** The floor rules the user switched off or softened, each with its action and whether a path scope limits it (ADR-0013). */
@@ -66,7 +67,7 @@ export function registerMasterSwitch(rt: GateRuntime): void {
 		handler: async (args, ctx) => {
 			const arg = args.trim().toLowerCase();
 			if (arg === "") {
-				ctx.ui.notify(statusText(rt, toggleHint), "info");
+				notify(ctx.ui, statusText(rt, toggleHint), "info");
 				return;
 			}
 			if (arg === "on" || arg === "off") {
@@ -75,12 +76,12 @@ export function registerMasterSwitch(rt: GateRuntime): void {
 				const changed = next !== rt.enabled;
 				setMasterSwitch(rt, next, ctx);
 				const head = next
-					? `🛡️ Auto Mode enabled${changed ? "" : " (unchanged)"}: tool calls adjudicated by rules + classifier`
+					? `Auto Mode enabled${changed ? "" : " (unchanged)"}: tool calls adjudicated by rules + classifier`
 					: `Auto Mode disabled${changed ? "" : " (unchanged)"}: tool calls execute directly`;
-				ctx.ui.notify(`${head}${fallbackHint(rt)}`, "info");
+				notify(ctx.ui, `${head}${fallbackHint(rt)}`, "info");
 				return;
 			}
-			ctx.ui.notify(`unknown argument: ${arg}\nUsage: /automode (status) | /automode on | /automode off${toggleHint}`, "warning");
+			notify(ctx.ui, `unknown argument: ${arg}\nUsage: /automode (status) | /automode on | /automode off${toggleHint}`, "warning");
 		},
 	});
 }

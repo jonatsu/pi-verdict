@@ -17,6 +17,14 @@ describe("/automode command", () => {
 		expect(h.notifies.at(-1)![1]).toBe("warning");
 		expect((await toolCall(h, "bash", { command: DANGEROUS }))?.block).toBe(true);
 	});
+	test("every /automode notification starts with the shield, off status and unknown argument included", async () => {
+		const h = session({});
+		await h.commands.automode.handler("off", h.ctx);
+		await h.commands.automode.handler("", h.ctx);
+		await h.commands.automode.handler("bogus", h.ctx);
+		expect(h.notifies.length).toBe(3);
+		expect(h.notifies.filter(([m]) => !m.startsWith("🛡️ "))).toEqual([]);
+	});
 	test("off disables gating and on restores it, whatever the case of the argument", async () => {
 		const h = session({});
 		await h.commands.automode.handler("OFF", h.ctx);

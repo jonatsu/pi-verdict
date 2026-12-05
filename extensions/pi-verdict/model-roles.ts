@@ -2,6 +2,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { UserRules } from "./config.ts";
 import { EXPLAIN_GATE_ROLE } from "./explain.ts";
 import type { ModelChoice, ThinkingLevel } from "./model-call.ts";
+import { notify } from "./notify.ts";
 import type { SessionState } from "./state.ts";
 
 // ============================================================================
@@ -55,7 +56,7 @@ interface ModelRole {
  *  unavailable model. Null means no model, which the caller fails closed on. */
 function resolveModelRole(ctx: ExtensionContext, state: SessionState, role: ModelRole): ModelChoice {
 	const warn = (kind: string, msg: string): void => {
-		if (state.recordWarning(`${role.key}:${kind}`)) ctx.ui.notify(msg, "warning");
+		if (state.recordWarning(`${role.key}:${kind}`)) notify(ctx.ui, msg, "warning");
 	};
 	let thinking: ThinkingLevel = "off";
 	if (role.spec) {

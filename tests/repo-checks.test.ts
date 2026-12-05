@@ -40,6 +40,15 @@ describe("comments cite resolvable references", () => {
 	});
 });
 
+// A notification that skips the helper goes out without the shield, and nothing else would notice.
+test("every notification goes through the notify helper", () => {
+	const repoRoot = path.join(import.meta.dir, "..");
+	const direct = [...new Bun.Glob("extensions/**/*.ts").scanSync(repoRoot)].filter(
+		(f) => f !== "extensions/pi-verdict/notify.ts" && /\bui\.notify\(/.test(fs.readFileSync(path.join(repoRoot, f), "utf8")),
+	);
+	expect(direct).toEqual([]);
+});
+
 test("tests make temporary directories only through makeTempDir and plannedTempDir, and every file that uses them runs the leak check", () => {
 	const testsDir = import.meta.dir;
 	const read = (file: string): string => fs.readFileSync(path.join(testsDir, file), "utf8");

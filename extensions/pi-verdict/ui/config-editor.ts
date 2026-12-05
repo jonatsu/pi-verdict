@@ -4,6 +4,7 @@ import * as path from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { findProjectConfig, projectDotDir, samePath, userConfigPath } from "../agent-dir.ts";
 import { EMPTY_RULES, USER_CONFIG_TEMPLATE } from "../config.ts";
+import { notify } from "../notify.ts";
 import type { GateRuntime } from "../runtime.ts";
 import { reloadRules } from "../session-start.ts";
 import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "../trust.ts";
@@ -156,11 +157,11 @@ async function pickTarget(args: string, ctx: ExtensionContext, agentDir: string)
 	if (arg === "user") return { kind: "user", file: userConfigPath() };
 	if (arg === "local") {
 		if (localFile !== null) return { kind: "local", file: localFile };
-		ctx.ui.notify("pi-verdict: no project config location here (cwd is your home dir or the agent tree root)", "warning");
+		notify(ctx.ui, "pi-verdict: no project config location here (cwd is your home dir or the agent tree root)", "warning");
 		return null;
 	}
 	if (arg !== "") {
-		ctx.ui.notify(`unknown argument: ${arg}\nUsage: /verdict [user|local]`, "warning");
+		notify(ctx.ui, `unknown argument: ${arg}\nUsage: /verdict [user|local]`, "warning");
 		return null;
 	}
 	const targets: Array<{ kind: ConfigKind; file: string; label: string }> = [
@@ -191,14 +192,14 @@ export function registerConfigEditor(rt: GateRuntime): void {
 
 async function runConfigEditor(args: string, ctx: ExtensionContext, host: ConfigEditorHost): Promise<void> {
 	if (!ctx.hasUI) {
-		ctx.ui.notify("pi-verdict: /verdict needs an interactive UI", "warning");
+		notify(ctx.ui, "pi-verdict: /verdict needs an interactive UI", "warning");
 		return;
 	}
 	const target = await pickTarget(args, ctx, host.agentDir);
 	if (target === null) return;
 	const loaded = readConfigObject(target.file, target.kind);
 	if ("error" in loaded) {
-		ctx.ui.notify(`pi-verdict: ${loaded.error}`, "error");
+		notify(ctx.ui, `pi-verdict: ${loaded.error}`, "error");
 		return;
 	}
 	if (target.kind === "local") {
@@ -207,7 +208,8 @@ async function runConfigEditor(args: string, ctx: ExtensionContext, host: Config
 			(host.sessionTrustedRoot !== null && rootIn(root, [host.sessionTrustedRoot])) ||
 			projectTrustState(root, target.file, readTrustStore(host.agentDir)) === "trusted";
 		if (!trusted)
-			ctx.ui.notify(
+			notify(
+				ctx.ui,
 				`pi-verdict: project ${root} is not trusted — edits are saved but not applied until you trust it (prompted at session start)`,
 				"info",
 			);
@@ -247,14 +249,14 @@ class ConfigFileEditor {
 			const scalar = SCALAR_KEYS[idx - EDITABLE_LIST_KEYS.length];
 			if (key !== undefined) {
 				if (this.raw[key] !== undefined && !Array.isArray(this.raw[key])) {
-					this.ctx.ui.notify(`pi-verdict: ${key} in ${this.file} is not an array — fix it by hand`, "warning");
+					notify(this.ctx.ui, `pi-verdict: ${key} in ${this.file} is not an array — fix it by hand`, "warning");
 					continue;
 				}
 				await this.editList(key);
 			} else if (scalar !== undefined) {
 				const v = this.raw[scalar.key];
 				if (v !== undefined && !scalar.choices.some((c) => c.value === v)) {
-					this.ctx.ui.notify(`pi-verdict: ${scalar.key} in ${this.file} is not ${scalar.expected} — fix it by hand`, "warning");
+					notify(this.ctx.ui, `pi-verdict: ${scalar.key} in ${this.file} is not ${scalar.expected} — fix it by hand`, "warning");
 					continue;
 				}
 				await this.editScalar(scalar);
@@ -287,12 +289,12 @@ class ConfigFileEditor {
 		else next[key] = nextValue;
 		const err = writeConfigObject(this.file, next);
 		if (err) {
-			this.ctx.ui.notify(`pi-verdict: could not save ${this.file}: ${err}`, "error");
+			notify(this.ctx.ui, `pi-verdict: could not save ${this.file}: ${err}`, "error");
 			return false;
 		}
 		this.raw = next;
 		this.host.reloadRules(this.ctx);
-		this.ctx.ui.notify(`pi-verdict: ${key} saved to ${this.file} — rules reloaded`, "info");
+		notify(this.ctx.ui, `pi-verdict: ${key} saved to ${this.file} — rules reloaded`, "info");
 		return true;
 	}
 
@@ -316,11 +318,11 @@ class ConfigFileEditor {
 		const n = normalizeEntry(key, input);
 		if (n === null) return undefined;
 		if ("error" in n) {
-			this.ctx.ui.notify(`pi-verdict: ${key}: ${n.error} — not saved`, "warning");
+			notify(this.ctx.ui, `pi-verdict: ${key}: ${n.error} — not saved`, "warning");
 			return undefined;
 		}
 		if (list.some((x, j) => j !== selfIndex && x === n.value)) {
-			this.ctx.ui.notify(`pi-verdict: already in ${key}`, "info");
+			notify(this.ctx.ui, `pi-verdict: already in ${key}`, "info");
 			return undefined;
 		}
 		return n.value;

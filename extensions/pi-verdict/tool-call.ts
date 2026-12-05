@@ -5,6 +5,7 @@ import type { AuditRecord } from "./audit.ts";
 import { resolveCommandCwd } from "./command-call.ts";
 import type { UserRules } from "./config.ts";
 import { resolveClassifier, resolveFallbackClassifier } from "./model-roles.ts";
+import { notify } from "./notify.ts";
 import { type AskWait, blockReason, type GateBlock, type PresentedCall, presentVerdict } from "./present.ts";
 import { anyRedactor, type RedactorFn, redactedOr } from "./redaction.ts";
 import { currentRootUi } from "./root-ui.ts";
@@ -173,7 +174,7 @@ export async function handleToolCall(rt: GateRuntime, event: ToolCallEvent, ctx:
 		rt.state.countVerdict(verdict.verdict);
 		refreshStatus(rt, ctx);
 	}
-	const warn = (msg: string): void => pc.ui.notify(pc.label && !msg.startsWith("🛡️") ? `[${pc.label}] ${msg}` : msg, "warning");
+	const warn = (msg: string): void => notify(pc.ui, msg, "warning", pc.label);
 	const auditWarning = rt.state.audit?.drainWarning(); // #54: a failed audit write warns once and never alters the verdict
 	if (auditWarning) warn(`pi-verdict: ${auditWarning}`);
 	const audit = new AskAudit(rt.state, verdict, warn);
@@ -235,7 +236,7 @@ async function askOnRootUi(
 	const expireOnHostBudget = (): GateBlock => {
 		audit.finalize({ subagent: { ...ask.sub, resolution: "timeout" } });
 		const why = hostBudgetExpiry(askTimeoutMs, ask.budget);
-		pc.ui.notify(`🛡️ [${pc.label}] subagent ask expired before omp's handler timeout: ${why}`, "warning");
+		notify(pc.ui, `subagent ask expired before omp's handler timeout: ${why}`, "warning", pc.label);
 		return {
 			block: true,
 			reason: blockReason(rt.state, "subagent-expired", `no human answer before omp's handler budget ran out: ${why} — ${verdict.reason}`),
@@ -277,13 +278,15 @@ async function finishWithoutHuman(
 	audit.finalize({ subagent: { ...ask.sub, resolution }, ...(res.fb ? { fallback: res.fb } : {}) });
 	if (res.verdict === "allow") {
 		if (rt.debug || rt.state.userRules.notifyAllows)
-			pc.ui.notify(`🛡️ [${pc.label}] allow (second model, no human): ${res.reason}\n  ${pc.displayAction}`, "info");
+			notify(pc.ui, `allow (second model, no human): ${res.reason}\n  ${pc.displayAction}`, "info", pc.label);
 		return undefined;
 	}
 	// No action line for a protected-path ask: notifications carry no protected-path plaintext (ADR-0002).
-	pc.ui.notify(
-		`🛡️ [${pc.label}] Auto Mode blocked (subagent ask, no human): ${res.reason}${verdict.source === "protected-path" ? "" : `\n  ${pc.displayAction}`}`,
+	notify(
+		pc.ui,
+		`Auto Mode blocked (subagent ask, no human): ${res.reason}${verdict.source === "protected-path" ? "" : `\n  ${pc.displayAction}`}`,
 		"warning",
+		pc.label,
 	);
 	return { block: true, reason: blockReason(rt.state, "subagent-auto", res.reason) };
 }

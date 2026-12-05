@@ -3,6 +3,7 @@ import { parseJevReason } from "../jev-adapter.ts";
 import type { AllowVerdict, AskVerdict, DenyVerdict, Verdict, VerdictSource } from "./adjudicate.ts";
 import { declineDetail, type ExplainGateResult, explainGate } from "./explain.ts";
 import { resolveExplainGate } from "./model-roles.ts";
+import { type NotifyLevel, notify } from "./notify.ts";
 import { anyRedactor, PROTECTED_PATH_MARKER, type RedactorFn } from "./redaction.ts";
 import { completionFor, type GateRuntime } from "./runtime.ts";
 import { POLICY_DEGRADED, type SessionState } from "./state.ts";
@@ -65,13 +66,13 @@ export interface AskWait {
 	readonly now: () => number;
 }
 
-/** Adds the subagent label to a `🛡️` notification or dialog title. */
+/** Adds the subagent label to a `🛡️` dialog title; notifications take it through `notify`. */
 function titled(pc: PresentedCall, text: string): string {
 	return pc.label ? text.replace(/^🛡️ /u, `🛡️ [${pc.label}] `) : text;
 }
 
-function note(pc: PresentedCall, msg: string, level: "info" | "warning" | "error"): void {
-	pc.ui.notify(titled(pc, msg), level);
+function note(pc: PresentedCall, msg: string, level: NotifyLevel): void {
+	notify(pc.ui, msg, level, pc.label);
 }
 
 /** Turns a verdict into what the user and the agent see: the single presentation point. Returns the block for the
@@ -101,10 +102,10 @@ export async function presentVerdict(
 /** Notifies an allow: a classifier allow with `notifyAllows` or debug, a mechanical one only with debug (#60). */
 function presentAllow(rt: GateRuntime, v: AllowVerdict, pc: PresentedCall): void {
 	if (rt.debug) {
-		if (v.source === "rule") note(pc, `🛡️ allow (rule): ${pc.displayAction}`, "info");
-		else note(pc, `🛡️ allow (classifier): ${v.reason}\n  ${pc.displayAction}`, "info");
+		if (v.source === "rule") note(pc, `allow (rule): ${pc.displayAction}`, "info");
+		else note(pc, `allow (classifier): ${v.reason}\n  ${pc.displayAction}`, "info");
 	} else if (rt.state.userRules.notifyAllows && v.source === "classifier") {
-		note(pc, `🛡️ allow (classifier): ${v.reason}\n  ${pc.displayAction}`, "info");
+		note(pc, `allow (classifier): ${v.reason}\n  ${pc.displayAction}`, "info");
 	}
 }
 
@@ -114,18 +115,18 @@ function presentDeny(state: SessionState, v: DenyVerdict, pc: PresentedCall): Ga
 	const headlessAsk = (): string => (v.degraded ? `ask degraded to block in non-interactive mode: ${v.reason}` : v.reason);
 	switch (v.source) {
 		case "degraded-policy":
-			note(pc, `🛡️ ${POLICY_DEGRADED.denyNotice}: ${v.reason}\n  ${pc.displayAction}`, "warning");
+			note(pc, `${POLICY_DEGRADED.denyNotice}: ${v.reason}\n  ${pc.displayAction}`, "warning");
 			return { block: true, reason: blockReason(state, v.source, v.reason) };
 		case "protected-path":
 			// No action line: notifications carry no protected-path plaintext (ADR-0002).
-			note(pc, `🛡️ Auto Mode blocked (non-interactive, protected-path ask→deny): ${v.reason}`, "warning");
+			note(pc, `Auto Mode blocked (non-interactive, protected-path ask→deny): ${v.reason}`, "warning");
 			return { block: true, reason: blockReason(state, v.source, `ask degraded to block in non-interactive mode: ${v.reason}`) };
 		case "fail-closed":
-			note(pc, `🛡️ Auto Mode blocked: ${v.reason}\n  ${pc.displayAction}`, "warning");
+			note(pc, `Auto Mode blocked: ${v.reason}\n  ${pc.displayAction}`, "warning");
 			return { block: true, reason: blockReason(state, v.source, v.reason) };
 		case "rule":
 		case "classifier":
-			note(pc, `🛡️ Auto Mode blocked: ${v.reason}\n  ${pc.displayAction}`, "warning");
+			note(pc, `Auto Mode blocked: ${v.reason}\n  ${pc.displayAction}`, "warning");
 			return { block: true, reason: blockReason(state, v.source, headlessAsk()) };
 		default: {
 			const unhandled: never = v.source;
@@ -159,7 +160,7 @@ async function presentAsk(rt: GateRuntime, v: AskVerdict, pc: PresentedCall, wai
 		if (d === "aborted") return "aborted";
 		if (d.allow) {
 			// No action line, as in every notification about a protected path (ADR-0002).
-			if (rt.debug) note(pc, "🛡️ allow (protected-path confirm)", "info");
+			if (rt.debug) note(pc, "allow (protected-path confirm)", "info");
 			return undefined;
 		}
 		return { block: true, reason: blockReason(rt.state, "user-declined", declineDetail("user declined protected-path access", d.reason)) };

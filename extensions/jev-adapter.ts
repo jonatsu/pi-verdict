@@ -44,6 +44,7 @@ import {
 	type StreamOptions,
 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { notify } from "./pi-verdict/notify.ts";
 
 export const PROVIDER_ID = "typesafe";
 export const MODEL_ID = "jev-latest";
@@ -479,7 +480,8 @@ export default function jevAdapter(pi: ExtensionAPI): void {
 
 	pi.on("model_select", (event, ctx) => {
 		if (event.model?.provider === PROVIDER_ID) {
-			ctx.ui.notify(
+			notify(
+				ctx.ui,
 				"pi-verdict: typesafe/jev-latest is a decisions model for classifierModel only — it generates no text and cannot drive the session",
 				"warning",
 			);

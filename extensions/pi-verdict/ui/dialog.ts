@@ -1,6 +1,7 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { JevReason } from "../../jev-adapter.ts";
 import { EXPLAIN_GATE_ROLE, type ExplainGateResult } from "../explain.ts";
+import { notify } from "../notify.ts";
 import { serializeDialog } from "../root-ui.ts";
 import type { UiContext } from "../subagent.ts";
 import { errorMessage } from "../untyped.ts";
@@ -206,9 +207,9 @@ export async function confirmAsk(
 			try {
 				const r = await explain(question.trim() || null);
 				if (r.ok) explanation = r.text;
-				else ui.notify(`🛡️ ${EXPLAIN_GATE_ROLE} failed: ${r.error}`, "warning");
+				else notify(ui, `${EXPLAIN_GATE_ROLE} failed: ${r.error}`, "warning");
 			} catch (err) {
-				ui.notify(`🛡️ ${EXPLAIN_GATE_ROLE} failed: ${errorMessage(err)}`, "warning");
+				notify(ui, `${EXPLAIN_GATE_ROLE} failed: ${errorMessage(err)}`, "warning");
 			} finally {
 				ui.setStatus("explain-gate", undefined);
 			}

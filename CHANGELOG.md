@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `AutoModeDeps` gains an optional `clock` (type `GateClock`, exported from the package entry), the time source that measures a subagent ask's window; it defaults to the wall clock, so behavior is unchanged. Tests inject their own to run the window out without waiting.
 - Pushing a version tag now publishes the package and creates the GitHub release; the release body is the version's section of this file (`bun run release-notes`). `bun run release-check` fails when that section is missing or empty.
 - `loadUserRules` (`config.ts`) now takes the agent directory as its first argument, `loadUserRules(agentDir, cwd?, sessionTrustedRoot?)`, and no longer writes the first-run template; the new `ensureStarterConfig(agentDir)` does, and `SessionState` calls both for its own `agentDir`, so a state built for another agent directory reads that directory's config. `userConfigPath` takes an optional agent directory. The package entry exports neither.
+- Every notification the gate shows now starts with `🛡️` (the new `notify` helper in `notify.ts` adds it, and a subagent's `[label]` follows it). Before, about fifteen notifications from `session-start.ts`, `ui/config-editor.ts` and `master-switch.ts` began with a plain `pi-verdict:` or no prefix at all. The text and level of each message are unchanged. Pinned by the test `every notification goes through the notify helper`.
 
 ## [0.29.0] - 2026-12-05
 
