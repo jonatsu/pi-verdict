@@ -68,7 +68,7 @@ session's legitimate edit is never reverted by another that never touched the fi
   records is the user's task.
 - Verified: the write-deny holds against the policy, the trust file, the install copy and
   the audit dir, and neither `builtinDenyFloor: false` nor `allow: [".*"]` lifts it
-  (pinned by `self-protection layer (ADR-0005)` in `tests/pi-verdict.test.ts`).
+  (pinned by `self-protection layer (ADR-0005)` in `tests/self-protection.test.ts`).
 
 ## Amendment (2026-10-04, review pass — R3/R4/R5/R6)
 

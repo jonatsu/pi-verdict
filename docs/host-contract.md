@@ -48,7 +48,7 @@ dynamic `import()` and `require` in every module of an extension's source graph,
 well. One refused module stops the extension from loading, and omp runs without the gate.
 
 The rule for the extensions is therefore that no file under `extensions/` names the pi-tui package. A test pins
-it ("loadable on omp" in `tests/pi-verdict.test.ts`); the test scans file text, so it also rejects the name in a
+it ("loadable on omp" in `tests/repo-checks.test.ts`); the test scans file text, so it also rejects the name in a
 comment.
 
 ## Sibling directories of an installed package
