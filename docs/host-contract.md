@@ -153,6 +153,12 @@ It offers Yes, No, "No, with explanation…" and, when the ask may reach a model
 
 The dialog wraps plain text to the width before it styles it, so no row is wider than the terminal on either host. The width count assigns two columns to the wide and emoji ranges and one to anything else, and it over-counts combining marks. A character that a terminal draws wide and that lies outside those ranges is the one case that can overflow a row.
 
+The wrap runs before the styling, so a row never carries a split style code.
+
+### Display safety
+
+Every string in the dialog that is not a fixed label goes through `displaySafe` first (`ui/display-safe.ts`). It turns each control, bidi and zero-width character into a visible `\uXXXX` escape. Neither the agent nor a model can then spoof the approval text or move the cursor.
+
 ### Keys
 
 The dialog reads its keys through the `keybindings` argument of the factory. It asks the manager in whichever shape the host has. It always honors Enter, Escape, the arrow keys, `k` and `j`, so no rebinding locks a user out.
