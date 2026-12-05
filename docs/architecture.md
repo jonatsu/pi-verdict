@@ -1,8 +1,8 @@
 # Architecture
 
-How pi-verdict decides a tool call: where it sits in the host, the order its checks run in, which modules own
-which concern, and where the design is headed. The goals it serves are in [AGENTS.md](../AGENTS.md) ("Goals");
-the exact layer contract the probe asserts is in [layers.md](layers.md), and the reasons behind each layer are in
+How pi-verdict decides a tool call: where it sits in the host, the order its checks run in, and which modules own
+which concern. The goals it serves are in [AGENTS.md](../AGENTS.md) ("Goals"). The exact layer contract the probe
+asserts is in [layers.md](layers.md), and the reasons behind each layer are in
 [security-principles.md](security-principles.md) and the [ADRs](adr/README.md). Keep this document current when a
 change moves a box or an arrow below.
 
@@ -31,7 +31,7 @@ sequenceDiagram
   opt verdict is ask
     Handler->>User: dialog (root UI)
     User-->>Handler: yes / no / no with explanation
-    Note over Handler,User: plain yes/no confirm until the dialog is rebuilt (omp 19 hotfix)
+    Note over Handler,User: plain yes/no confirm until the dialog is rebuilt without a host UI import
   end
   Handler-->>Host: undefined (run) or { block, reason }
   Host-->>Agent: tool result or block reason
@@ -89,13 +89,13 @@ is harmless, and it may deny or ask only on a pattern it can match reliably. Tod
 read the path floor grades safe, a write inside the project, a user `allow` rule or `tools` entry, and an omp
 `xd://` device call; it allows no bash command on its own (no built-in command allowlist), so every command that
 the floor does not deny and no user rule covers takes the slow path. A user `allow` rule admits a command only
-when the rule layer can grade every operand as a safe read. Widening the fast path to read-only commands is
-planned (TODO item 6) and builds on that operand grading.
+when the rule layer can grade every operand as a safe read. [TODO.md](../TODO.md) tracks a read-only command fast
+path that builds on that operand grading.
 
 Every exit fails closed. A missing model, a timeout, an unparseable model reply or a failed config load ends in
-deny or ask, never allow. One deadline (`ADJUDICATION_BUDGET_MS`, 27 s) covers the whole slow path, inside which
-each classifier attempt has its own cap (`CLASSIFIER_TIMEOUT_MS`, 25 s) and time is held back for the second
-model when one is configured (`FALLBACK_TIMEOUT_MS`, 15 s).
+deny or ask, never allow. One deadline (`ADJUDICATION_BUDGET_MS`) covers the whole slow path, inside which
+each classifier attempt has its own cap (`CLASSIFIER_TIMEOUT_MS`) and time is held back for the second
+model when one is configured (`FALLBACK_TIMEOUT_MS`).
 
 ## The rule layer
 
@@ -105,7 +105,9 @@ relative paths from it, while `RuleContext.sessionCwd` stays the project a git a
 gate cannot resolve withholds the allow steps. `classifyByRules` reads the call once into a `RuleCall`
 (`readCall`), then runs a chain of steps. Each step returns a result or `null` for "not mine", and the first
 result wins. The order encodes "deny beats allow": every
-deny-side step runs before any allow step. The numbers match the layer table in [layers.md](layers.md).
+deny-side step runs before any allow step. The numbers match the layer table in [layers.md](layers.md). Layer 8
+there is the fall-through: a call no step decided takes the floor's grade from step 1, and a gray grade goes to the
+classifier.
 
 ```mermaid
 flowchart TD
@@ -113,7 +115,7 @@ flowchart TD
   Self["0 Self-protection (ADR-0005)<br/>hard deny, no config exempts it"] -->|deny| D0[deny]
   Self -->|null| Floor
   Floor["1 Built-in floor: gradeBase<br/>bash danger rules, path sensitivity S0-S5"] -->|deny| D1[deny]
-  Floor -->|"any other grade,<br/>kept for step 8"| UDeny
+  Floor -->|"any other grade,<br/>kept for layer 8"| UDeny
   subgraph denyside [deny-side steps: each can only narrow]
     UDeny["2 User deny regexes,<br/>then deny command rules (ADR-0013)"] --> Omp["3 Forced .omp gate"]
     Omp --> DP["4 denyPaths ask,<br/>then the strict redactor's ask"]
@@ -122,29 +124,24 @@ flowchart TD
     Soft --> CRAsk["4b Ask command rules (ADR-0013)"]
     CRAsk --> Cap["5 Over-cap ask"]
   end
-  subgraph allowside [allow steps: only for a vouchable call]
+  subgraph allowside [allow steps: only for a call the rules can read in full]
     UAllow["6 User allow regexes<br/>(one simple command, operands graded,<br/>ADR-0008), then the tools exemption"]
   end
   Cap --> UAllow
   UAllow --> Opaque["7 Opaque ask<br/>(mutating call with no target)"]
-  Opaque --> Grade["8 the floor's grade from step 1:<br/>allow, or gray for the classifier"]
+  Opaque --> Grade["8 fall-through: the floor's grade from step 1,<br/>allow, or gray for the classifier"]
 ```
 
-A call is "vouchable", so the allow steps may admit it, only when no target is a glob, an internal URL, a
-relocatable read or opaque, and the user's policy loaded in full. The floor's allow is also turned gray for those
-same target shapes (`withholdFloorAllow`), so a call the rules cannot read as a literal path reaches the
-classifier instead of a silent allow.
+The allow steps may admit a call only when no target is a glob, an internal URL, a relocatable read or opaque, and
+the user's policy loaded in full. The floor's allow is also turned gray for those same target shapes
+(`withholdFloorAllow`), so a call the rules cannot read as a literal path reaches the classifier instead of a
+silent allow.
 
-A user `allow` regex admits a bash or powershell command only after two checks, both run after the regex
-matches. `allowAdmits` (`shell.ts`) checks the shape: one simple command, no redirection, no re-parser and no
-git write flag. `allowOperandsAdmit` (`allow-operands.ts`) checks what the operands touch: it expands `~` and
-`$HOME`, expands a one-segment glob to the cwd entries it matches, refuses any other expansion, grades every
-resulting path as a read through `classifyPath` with the floor on, refuses a recursive command (`grep -r`, `rg`,
-`find`, `cp -a` and similar) whose directory operand, or whose cwd, contains a credential directory
-(`s0DirectoryBeneath`, the test the scope tools take), refuses what the session's persistent shell state voids
-(`RuleContext.shellState`), and, through `git-reach.ts`, refuses a `git` call whose global options it cannot read
-(`gitSubcommandIndex`), that injects configuration, or that runs or reads outside the session cwd. A refusal only
-sends the call on to the classifier (ADR-0008 and its amendment).
+A user `allow` regex admits a bash or powershell command only after two checks that run once the regex matches.
+`allowAdmits` (`shell.ts`) checks the shape, and `allowOperandsAdmit` (`allow-operands.ts`) checks what the operands
+touch. `git-reach.ts` adds the checks that keep an allowed `git` call inside the project. A refusal only sends the
+call on to the classifier. [layers.md](layers.md#layer-6-allow-admission) states what admission requires, and
+[ADR-0008](adr/0008-simple-command-allow.md) and its amendments hold the option and operand lists.
 
 omp runs a session's bash calls in one persistent shell, so the shell state is session state.
 `SessionState.shellStates` (a `ShellStateLedger` from `shell-state.ts`) keeps, per host session id, flags for the
@@ -162,7 +159,7 @@ own way: self-protection, the `denyPaths` and `.omp` matchers, the strict redact
 the over-cap check each tokenize paths or command text themselves. Every such re-reading can disagree with the
 others about what the call touches, and review rounds have repeatedly found path spellings that one step reads
 and another misses. Host path spellings already go through one function (`hostPathForms`, ADR-0009), which closed
-the largest class; the rest is TODO item 5, below.
+the largest class. A single shared reading of each call, tracked in [TODO.md](../TODO.md), would close the rest.
 
 ## The slow path
 
@@ -217,8 +214,9 @@ ends without a human answer denies unless the second model explicitly allows it 
 
 ## Module map
 
-Each arrow points from a group to the group that imports it; no module imports `index.ts`, which only registers
-the flags and wires each host hook to the module that owns it. Leaves at the bottom:
+Each arrow points from a group to a group that imports it, and an arrow stands for the import chain through the
+groups between them. No module imports `index.ts`, which registers the flags, wires each host hook to the module
+that owns it and re-exports the public names. Leaves at the bottom:
 
 ```mermaid
 flowchart BT
@@ -232,6 +230,7 @@ flowchart BT
     config[config + trust: user policy, project trust]
     floor[floor: path sensitivity S0-S5]
     access[access: tool-access adapter, host path spellings]
+    actionline[action-line: a call as a transcript line]
   end
   subgraph layers [rule steps]
     self[self-protection]
@@ -248,7 +247,6 @@ flowchart BT
   subgraph model [model calls]
     completion[completion]
     modelcall[model-call]
-    actionline[action-line]
     classifier[classifier]
     explain[explain: the Explain button]
   end
@@ -270,6 +268,7 @@ flowchart BT
   index[index.ts: flags and hook wiring]
   knowledge --> layers
   knowledge --> model
+  layers --> model
   layers --> core
   model --> core
   core --> host
@@ -280,7 +279,7 @@ flowchart BT
 Inside a group, modules also import each other in order (for example `shell` imports `shell-words`, `floor` imports `shell`, and `rules` imports
 the other rule steps). In the host group, `runtime` builds the `GateRuntime` that every later module takes: the
 session state, the master switch, the debug flag and the host seams. `present` builds on `runtime`, `model-roles`
-and the dialog, and `tool-call` builds on `present`. `index.ts` imports only the hook entry points.
+and the dialog, and `tool-call` builds on `present`.
 
 `config` sits in the bottom group because `access` reads its tool-name lists from it, lists that belong with the
 tool-access adapter itself.
@@ -288,16 +287,15 @@ tool-access adapter itself.
 `jev-adapter.ts` sits beside the gate as a second extension: it registers the jev classifier backend (ADR-0003),
 and the gate imports only helpers from it.
 
-## Where the design is headed
+## Planned changes
 
-Two planned changes reshape this picture; both pass an independent architecture review before any code.
+[TODO.md](../TODO.md) ranks the open work. Two items reshape this picture.
 
-One shared reading of each call (TODO item 5) replaces the per-step re-reading above: a single function turns
-the raw input into a typed description of what the call touches (paths in every form the host resolves, commands
-as parsed words, code text), and every step consumes only that. Differential tests compare it with omp's own path
-code over generated spellings. This is the fix for the recurring bypass findings, rather than one more spelling
-rule per review.
+The first is one shared reading of each call, which replaces the per-step re-reading described under "Known structural
+weakness". A single function turns the raw input into a typed description of what the call touches (paths in every
+form the host resolves, commands as parsed words, code text), and every step consumes only that. Differential tests
+compare it with omp's own path code over generated spellings.
 
-A read-only command fast path (TODO item 6) then lets the rule layer allow inspection commands such as `ls` or
-`git status` without a model call, behind the same deny-side steps and only for operands the floor grades safe.
-The audit replay tool (TODO item 4) measures how many slow-path calls it absorbs before it is enabled.
+The second is a read-only command fast path. It lets the rule layer allow inspection commands such as `ls` or
+`git status` without a model call, behind the same deny-side steps and only for operands the floor grades safe. The
+audit replay tool (`bun run replay`) measures how many slow-path calls it absorbs before it is enabled.

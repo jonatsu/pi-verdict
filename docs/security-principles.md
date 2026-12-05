@@ -1,6 +1,6 @@
 # Security Design Principles
 
-This document states the security design principles behind pi-verdict and how they map to what is actually shipped. It complements the layer order in [layers.md](./layers.md) and the [ADRs](./adr/). Where a principle describes a direction rather than shipped behavior, it says so explicitly — this document deliberately makes no claims the implementation does not back.
+This document states the security design principles behind pi-verdict and how they map to what is actually shipped. It complements the layer order in [layers.md](./layers.md) and the [ADRs](./adr/). Where a principle describes a direction rather than shipped behavior, it says so explicitly. The document makes no claim the implementation does not back.
 
 pi-verdict is a **fail-closed, layered permission gate** for coding agents. It is not a sandbox and does not attempt to formally prove that arbitrary agent-generated programs are safe.
 
@@ -8,7 +8,7 @@ pi-verdict is a **fail-closed, layered permission gate** for coding agents. It i
 
 ### 1. Fail closed by default
 
-When the system cannot establish that an action is safe, it must not silently allow it. Classifier exceptions, malformed verdicts, timeouts, unavailable models, and non-interactive `ask` verdicts all degrade to `deny` — never to automatic approval.
+When the system cannot establish that an action is safe, it must not silently allow it. Classifier exceptions, malformed verdicts, timeouts, unavailable models, and non-interactive `ask` verdicts all degrade to `deny`, never to automatic approval.
 
 ```text
 uncertainty → friction     (never: uncertainty → permission)
@@ -28,23 +28,23 @@ The secret tier (S0) names credentials by path, so a name that only resembles on
 
 Coding agents routinely generate long pipelines, heredocs, embedded interpreters, and command substitutions. Regex floors and allowlists cannot realistically classify such payloads, so: **deterministic rules establish the floor; the classifier handles the remaining semantic ambiguity.** A long read-only pipeline may be complex but low-impact; a short heredoc may be syntactically simple but arbitrarily destructive. Decisions focus on what an action *does*, not how it is spelled.
 
-Known limitation, stated honestly: bash-side path extraction is token-level — command substitution and base64-embedded paths produce no floor hit and fall to the classifier's vigilance ([ADR-0002](./adr/0002-deny-paths-deterministic-ask.md)).
+Known limitation: bash-side path extraction is token-level. Command substitution and base64-embedded paths produce no floor hit and fall to the classifier's vigilance ([ADR-0002](./adr/0002-deny-paths-deterministic-ask.md)).
 
 ### 4. Adjudicate by impact, not by complexity
 
-A long command is not automatically dangerous, and a short one is not automatically safe — so the deciding axis is *impact*, never length or syntactic complexity: long read-only actions can auto-allow; short destructive ones deny or ask. This is what keeps protection meaningful without producing approval fatigue. The one length rule is a safety limit, not a judgment: an action longer than the rule layer can read in full (`BASH_MAX_MATCH_LEN`, 8192 characters) is asked about before any user `allow` rule can admit it, because no rule can vouch for a tail it never read.
+A long command is not automatically dangerous, and a short one is not automatically safe, so the deciding axis is *impact*, never length or syntactic complexity. Long read-only actions can auto-allow, and short destructive ones deny or ask. This is what keeps protection meaningful without producing approval fatigue. The one length rule is a safety limit, not a judgment: an action longer than the rule layer can read in full (`BASH_MAX_MATCH_LEN`, 8192 characters) is asked about before any user `allow` rule can admit it, because no rule can vouch for a tail it never read.
 
 ### 5. Verdicts are informed judgments, not proofs
 
-A classifier `allow` means "consistent with policy and user intent as far as the model can tell" — it does **not** mean "proven incapable of causing harm." That distinction is fundamental to the security model and to why the deterministic floor exists at all.
+A classifier `allow` means "consistent with policy and user intent as far as the model can tell". It does not mean "proven incapable of causing harm." That distinction is fundamental to the security model and to why the deterministic floor exists at all.
 
 ### 6. Minimize the classifier's trusted input
 
-The classifier receives only what it needs to judge: a condensed transcript (user messages + tool calls, **no tool results**), with the action under review pinned as the last line — hardened against forged-line injection (#22). When denyPaths are configured, the classifier gets an *existence hint* only — it never sees the path plaintext ([ADR-0002](./adr/0002-deny-paths-deterministic-ask.md)). This limits indirect prompt-injection surface without starving semantic adjudication.
+The classifier receives only what it needs to judge: a condensed transcript (user messages + tool calls, **no tool results**), with the action under review pinned as the last line. Line breaks in earlier lines are escaped and zero-width characters are stripped, so embedded text cannot forge a transcript line. When denyPaths are configured, the classifier gets an *existence hint* only and never sees the path plaintext ([ADR-0002](./adr/0002-deny-paths-deterministic-ask.md)). This limits indirect prompt-injection surface without starving semantic adjudication.
 
 ### 7. Protected resources are matched by canonical identity
 
-Path matching compares lexical and realpath forms (#20), with case folding on case-insensitive filesystems and macOS firmlink prefixes (#21). Relative, `~`, and `$HOME` spellings are expanded, `${HOME}` is caught by the strict transcript-redactor match, and every file-tool target is graded in each form the host can resolve it to (omp's own path rewrites, read selectors, shell-escaped spaces, WSL drive aliases; [ADR-0009](./adr/0009-tool-access-adapter.md)). Other environment variables are not expanded. The path-sensitivity floor reconstructs non-existent targets from the nearest realpath ancestor; `denyPaths` and user-rule path targets match base tier plus the kernel-true spelling for `..`-spellings, with no ancestor rebuild, so such targets may fall to the classifier's existence hint. A path that merely *looks* workspace-local is not trusted as workspace-local.
+Path matching compares lexical and realpath forms, with case folding on case-insensitive filesystems and macOS firmlink prefixes. Relative, `~`, and `$HOME` spellings are expanded, `${HOME}` is caught by the strict transcript-redactor match, and every file-tool target is graded in each form the host can resolve it to (omp's own path rewrites, read selectors, shell-escaped spaces, WSL drive aliases; [ADR-0009](./adr/0009-tool-access-adapter.md)). Other environment variables are not expanded. The path-sensitivity floor reconstructs non-existent targets from the nearest realpath ancestor; `denyPaths` and user-rule path targets match base tier plus the kernel-true spelling for `..`-spellings, with no ancestor rebuild, so such targets may fall to the classifier's existence hint. A path that merely *looks* workspace-local is not trusted as workspace-local.
 
 ### 8. User policy may weaken only the built-in floor by explicit opt-in
 
@@ -52,15 +52,15 @@ User rules are the user's own security declarations (deny beats allow; denyPaths
 
 ### 9. Platform differences are documented, not silently weaker
 
-Security semantics must not silently degrade just because an action is expressed differently. Where full parity is not shipped, the gap is documented instead: on Windows the built-in floor covers bash-shaped patterns only — PowerShell-native dangerous commands rely on the classifier, which fails closed (see [Status & limitations](../README.md#what-it-does-not-do)).
+Security semantics must not silently degrade just because an action is expressed differently. Where full parity is not shipped, the gap is documented instead: on Windows the built-in floor covers bash-shaped patterns only, so PowerShell-native dangerous commands rely on the classifier, which fails closed (see [Status & limitations](../README.md#what-it-does-not-do)).
 
 ### 10. Optimize for safe automation, not maximum automation
 
-The objective is to maximize useful automation while minimizing unsafe automatic execution. Both extremes lose: "everything → ask" breeds approval fatigue and blind approvals; "everything ambiguous → allow" breeds silent unsafe execution. The three-state verdict exists for exactly this reason — auto-approve clearly low-impact actions, escalate the ambiguous ones, deny what violates hard policy.
+The objective is to maximize useful automation while minimizing unsafe automatic execution. Both extremes lose: "everything → ask" breeds approval fatigue and blind approvals; "everything ambiguous → allow" breeds silent unsafe execution. The three-state verdict exists for exactly this reason: auto-approve clearly low-impact actions, escalate the ambiguous ones, deny what violates hard policy.
 
 ### 11. A permission gate, not a sandbox
 
-pi-verdict makes tool authorization safer and more explainable; it provides no OS-level isolation. For strong guarantees, stack it with what it deliberately is not: OS sandboxing, container isolation, filesystem/network restrictions, least-privilege execution. The strongest model is a *policy gate + semantic adjudication + technical isolation* — never any single mechanism.
+pi-verdict makes tool authorization safer and more explainable; it provides no OS-level isolation. For strong guarantees, stack it with what it deliberately is not: OS sandboxing, container isolation, filesystem/network restrictions, least-privilege execution. The strongest model is a *policy gate + semantic adjudication + technical isolation*, never any single mechanism.
 
 ## Directions (not yet shipped)
 
@@ -82,7 +82,7 @@ The self-protection layer runs before configurable rules. The full layer order, 
                            ▼
          ┌───────────────────────────────────┐
          │ Deterministic rule layer          │   (built-in floor, your deny rules, protected-path
-         │                                   │    and over-cap asks, your allow rules and tools — no LLM)
+         │                                   │    and over-cap asks, your allow rules and tools; no LLM)
          └─────────────────┬─────────────────┘
           deny / ask ◄─────┼─────► allow   (a floor grade or one of your rules)
                            │
@@ -95,6 +95,6 @@ The self-protection layer runs before configurable rules. The full layer order, 
               allow / ask / deny     (ask → human; non-interactive → deny)
 ```
 
-Optionally stacked *outside* the gate: OS sandboxing / container / filesystem & network restrictions — pi-verdict complements isolation, it does not replace it.
+Optionally stacked *outside* the gate: OS sandboxing / container / filesystem & network restrictions. pi-verdict complements isolation; it does not replace it.
 
-> **Core principle: deterministic controls for what must never be allowed, LLMs for what syntax alone cannot decide, technical isolation to limit the consequences of inevitable mistakes.**
+In short: deterministic controls for what must never be allowed, LLMs for what syntax alone cannot decide, and technical isolation to limit the consequences of inevitable mistakes.

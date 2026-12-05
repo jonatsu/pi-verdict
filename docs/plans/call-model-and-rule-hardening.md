@@ -75,7 +75,7 @@ Solid arrows are hard dependencies. Dotted arrows are a recommended order.
 ADR-0008 lets a user `allow` regex admit only one simple command (`allowAdmits`, `:462`), but that check reads the
 command's *shape*, not its *operands*. Two consequences follow. A file the floor would deny to a file tool is allowed
 by rule when bash reads it. A git subcommand that reads or runs things outside the repository is also allowed by rule.
-The documented example policy is affected: `docs/configuration.md:9`, `README.md:96` and the config template comment
+The documented example policy is affected: `docs/configuration.md` (the `allow` key), the README example and the config template comment
 at `:685` all ship `allow: ["^git (status|log|diff)\\b"]`.
 
 The path tiers (S0/S1, `classifyPath`) run only for file tools. For bash they never see an operand, so a secret read
