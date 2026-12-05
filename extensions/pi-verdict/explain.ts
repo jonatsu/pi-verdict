@@ -1,6 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { sanitize } from "./action-line.ts";
 import { buildTranscript } from "./classifier.ts";
+import { sanitize } from "./clean-text.ts";
 import type { SessionDir } from "./command-call.ts";
 import type { CompletionFn } from "./completion.ts";
 import { callModelOnce, type PipelineHost, type ThinkingLevel } from "./model-call.ts";
@@ -80,14 +80,4 @@ export async function explainGate(a: ExplainGateArgs): Promise<ExplainGateResult
 	const text = r.text.trim();
 	if (!text) return { ok: false, error: "empty response" };
 	return { ok: true, text: text.length > EXPLAIN_GATE_MAX_CHARS ? `${text.slice(0, EXPLAIN_GATE_MAX_CHARS)}… [truncated]` : text };
-}
-
-/** Agent-facing decline detail: the user's own explanation (single line, sanitized, length-capped) when given. */
-export function declineDetail(base: string, reason: string | undefined): string {
-	const text = reason
-		? sanitize(reason)
-				.replace(/\s*[\r\n\u2028\u2029\u0085]+\s*/g, " ")
-				.trim()
-		: "";
-	return text ? `${base}, saying: "${text}"` : base;
 }

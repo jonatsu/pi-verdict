@@ -554,6 +554,9 @@ function classifyShellText(command: string, floorOn: boolean, view: FloorView, l
  *  text) do the matching. */
 const PY_SHELL_API = /(^|[^\w.])(__omp_shell\s*\(|subprocess\.(?:Popen|run|call|check_call|check_output)\s*\(|os\.system\s*\()/;
 
+/** The `language` of an omp `eval` cell that holds Python, the only language whose shell lines the floor extracts. */
+export const PY_EVAL_LANGUAGE = "py";
+
 /** Returns the lines of a Python `eval` cell that run a shell command, so the bash floor can check them:
  *  a `!` line (also `name = !cmd`), every line after `%%bash`, and a direct shell call (`subprocess.*`,
  *  `os.system(`, `__omp_shell(`). A plain line scan, so a `!` inside a string also counts; that only adds

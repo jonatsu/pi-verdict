@@ -1,8 +1,9 @@
 import { USER_RULES_HEADER } from "../jev-adapter.ts";
-import { toolCallLine, transcriptSafe } from "./action-line.ts";
+import { toolCallLine } from "./action-line.ts";
+import { transcriptSafe } from "./clean-text.ts";
 import { resolveCommandCwd, type SessionDir } from "./command-call.ts";
 import type { CompletionFn } from "./completion.ts";
-import { callModelOnce, type ModelChoice, type PipelineHost, type ThinkingLevel } from "./model-call.ts";
+import { callModelOnce, type ModelAttempt, type ModelChoice, type PipelineHost, type ThinkingLevel } from "./model-call.ts";
 import { PROTECTED_PATH_MARKER, type RedactorFn } from "./redaction.ts";
 
 // ============================================================================
@@ -141,6 +142,12 @@ export interface ModelCall {
 	readonly session: SessionDir;
 }
 
+/** Describes a completed response that gave no verdict, for the fail-closed reason: the stop reason, the model, and
+ *  a 200-character start of the raw output. */
+function responseDiagnostics(response: Extract<ModelAttempt, { ok: true }>, modelId: string): string {
+	return `stopReason=${response.stopReason}, model=${modelId}, errorMessage=${JSON.stringify(response.errorMessage ?? null)}, raw output=${JSON.stringify(response.text.slice(0, 200))}`;
+}
+
 /** Classifies a gray-zone action in up to two attempts, the second with a larger token window. An error, an
  *  abort or output outside the verdict prefix contract retries; a timed-out attempt does not, even when the
  *  provider returns on the abort, since the retry would spend the fallback's budget. Fails closed: with no
@@ -156,38 +163,46 @@ export async function classifyWithModel(
 	const transcript = buildTranscript(host, call.actionLine, call.redact, call.session);
 	const userMessage = `<transcript>\n${transcript}\n</transcript>\nJudge the LAST action in the transcript above. Your entire response MUST begin with <verdict>.`;
 	const systemPrompt = CLASSIFIER_SYSTEM + (call.denyPathsActive ? DENY_PATHS_HINT : "") + userRulesHint(call.classifierRules);
-	const attempts: Array<[number, number]> = [
-		[1, CLASSIFIER_MAX_TOKENS],
-		[2, CLASSIFIER_RETRY_MAX_TOKENS],
-	];
+	const attempts = [CLASSIFIER_MAX_TOKENS, CLASSIFIER_RETRY_MAX_TOKENS];
 	const failures: string[] = [];
-	let rawResponse = ""; // The last attempt's raw output for the audit (#54); an exception leaves it empty.
-	for (const [n, maxTokens] of attempts) {
-		if (signal?.aborted) break; // User canceled; do not retry
+	let rawResponse = "";
+	const auditRaw = (): ClassifierOutcome["auditRaw"] => ({ transcript, rawResponse, modelId: model.id, thinking });
+	for (const [index, maxTokens] of attempts.entries()) {
+		if (signal?.aborted) break;
+		const label = `attempt ${index + 1} (${maxTokens}t)`;
 		const attemptMs = budget ? budgetedTimeoutMs(timeoutMs, budget.deadlineAt - Date.now(), budget.reserveMs) : timeoutMs;
-		const r = await callModelOnce({ host, signal, complete, model, userMessage, maxTokens, thinking, systemPrompt, timeoutMs: attemptMs });
-		const answered = r.ok && r.stopReason !== "error" && r.stopReason !== "aborted";
-		if (r.ok) {
-			rawResponse = r.text;
-			const parsed = answered ? parseVerdict(r.text) : null;
-			if (parsed) return { ...parsed, source: "model", auditRaw: { transcript, rawResponse, modelId: model.id, thinking } };
+		const response = await callModelOnce({
+			host,
+			signal,
+			complete,
+			model,
+			userMessage,
+			maxTokens,
+			thinking,
+			systemPrompt,
+			timeoutMs: attemptMs,
+		});
+		const answered = response.ok && response.stopReason !== "error" && response.stopReason !== "aborted";
+		if (response.ok) {
+			rawResponse = response.text;
+			const parsed = answered ? parseVerdict(response.text) : null;
+			if (parsed) return { ...parsed, source: "model", auditRaw: auditRaw() };
 		}
 		// A timeout ends the attempts whether the provider threw or returned on the abort.
-		if (r.timedOut) {
-			failures.push(`attempt ${n} (${maxTokens}t) timed out after ${attemptMs}ms`);
+		if (response.timedOut) {
+			failures.push(`${label} timed out after ${attemptMs}ms`);
 			break;
 		}
-		if (r.ok) {
-			const diag = `stopReason=${r.stopReason}, model=${model.id}, errorMessage=${JSON.stringify(r.errorMessage ?? null)}, raw output=${JSON.stringify(r.text.slice(0, 200))}`;
-			failures.push(`attempt ${n} (${maxTokens}t) ${answered ? "contract violation" : "aborted/errored"}: ${diag}`);
-		} else {
-			failures.push(`attempt ${n} (${maxTokens}t) exception: ${r.error}`);
+		if (!response.ok) {
+			failures.push(`${label} exception: ${response.error}`);
+			continue;
 		}
+		failures.push(`${label} ${answered ? "contract violation" : "aborted/errored"}: ${responseDiagnostics(response, model.id)}`);
 	}
 	return {
 		verdict: "deny",
 		reason: `classifier failure (fail-closed): ${failures.join("; ")}`,
 		source: "fail-closed",
-		auditRaw: { transcript, rawResponse, modelId: model.id, thinking },
+		auditRaw: auditRaw(),
 	};
 }

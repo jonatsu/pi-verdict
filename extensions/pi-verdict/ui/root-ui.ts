@@ -36,3 +36,14 @@ export function serializeDialog<T>(fn: () => Promise<T>): Promise<T> {
 	);
 	return run;
 }
+
+/** Resolves to "aborted" as soon as `signal` aborts, even while `work` waits in the dialog queue. */
+export function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T | "aborted"> {
+	if (signal.aborted) return Promise.resolve("aborted");
+	let onAbort = (): void => {};
+	const aborted = new Promise<"aborted">((resolve) => {
+		onAbort = () => resolve("aborted");
+		signal.addEventListener("abort", onAbort, { once: true });
+	});
+	return Promise.race([work, aborted]).finally(() => signal.removeEventListener("abort", onAbort));
+}

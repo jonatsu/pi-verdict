@@ -19,10 +19,9 @@ import {
 	subagentIdentity,
 	subagentLabel,
 	type UiContext,
-	untilAborted,
 } from "./subagent.ts";
 import { notify } from "./ui/notify.ts";
-import { currentRootUi } from "./ui/root-ui.ts";
+import { currentRootUi, untilAborted } from "./ui/root-ui.ts";
 import { refreshStatus } from "./ui/status.ts";
 
 // ============================================================================

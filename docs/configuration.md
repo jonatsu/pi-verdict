@@ -86,9 +86,8 @@ Fixed values in the extension bound the gate. The constants are in the source fi
 | Command-rule reading horizon (`WORD_READ_LIMIT`) | 8 times `BASH_MAX_MATCH_LEN`, 64 KiB | How much of a command a command rule reads by words; past it, the rule's words in order in the raw text decide | `command-rules.ts` |
 | `COMMAND_RULE_LIMITS` | 1024 rules per list, 1024 words per field, 16384 words in total, 1024 characters per word | The size of `commandRules` and rule files | `command-rules.ts` |
 | `MAX_GRADED_OPERANDS` | 64 paths | The paths one command may name, glob matches included, before an allow or a recursive delete grade stops reading it | `allow-operands.ts` |
-| `EXCERPT_CHARS` | 2000 characters | The content excerpt of a `write` or `edit` action | `action-line.ts` |
-| `GRAY_ARGS_CHARS` | 2000 characters | The raw JSON arguments of a gray tool | `action-line.ts` |
-| `MAX_ENTRY_CHARS` | 1000 characters | A past tool call in the transcript; longer text keeps its first 600 and last 400 characters around `…[truncated]…` | `action-line.ts` |
+| `EXCERPT_MAX_CHARS` | 2000 characters | The content excerpt of a `write` or `edit` action, and the raw JSON arguments of a gray tool | `action-line.ts` |
+| `MAX_ENTRY_CHARS` | 1000 characters | A past tool call in the transcript; longer text keeps its first 600 and last 400 characters around `…[truncated]…` | `clean-text.ts` |
 | `ADJUDICATION_BUDGET_MS` | 27 s | One gray-zone decision, first layer through fallback | `classifier.ts` |
 | `CLASSIFIER_TIMEOUT_MS` | 25 s | One first-layer attempt | `classifier.ts` |
 | `FALLBACK_TIMEOUT_MS` | 15 s | One fallback attempt | `classifier.ts` |
@@ -268,7 +267,7 @@ The action under review is never silently truncated the way a historical transcr
 
 An action over that budget is a deterministic ask (non-interactive sessions degrade to deny). The check runs after the deny-side layers, so a dangerous prefix the floor did read still denies, and before your `allow` rules, so an over-cap command or eval cell can never be rule-allowed on a tail the floor could not read.
 
-A `write` or `edit` action additionally carries a bounded content excerpt of the write `content` or the patch text (`EXCERPT_CHARS`, see [Limits](#limits), behind an explicit `[excerpt: N of M chars]` marker) that never counts toward the budget, so the classifier judges the payload, not just the path. The raw JSON arguments of a gray (unrecognised-shape) tool are bounded the same way (`GRAY_ARGS_CHARS`) and also never counted.
+A `write` or `edit` action additionally carries a bounded content excerpt of the write `content` or the patch text (`EXCERPT_MAX_CHARS`, see [Limits](#limits), behind an explicit `[excerpt: N of M chars]` marker) that never counts toward the budget, so the classifier judges the payload, not just the path. The raw JSON arguments of a gray (unrecognised-shape) tool are bounded the same way (`GRAY_ARGS_CHARS`) and also never counted.
 
 ### `autoDeny`
 
@@ -465,7 +464,7 @@ A single string where `deny` or `denyPaths` expects a list is read as a one-elem
 
 A broken policy must never make the gate more permissive than a healthy one, so some problems also set `policyDegraded` ([ADR-0010](adr/0010-policy-degraded.md)). These set it:
 
-- a config file that cannot be parsed, or an unexpected failure while loading;
+- a config file that cannot be parsed, whose top level is not an object, or an unexpected failure while loading;
 - a trusted project config that cannot be parsed or whose top level is not an object;
 - any skipped `deny` or `denyPaths` entry: a `deny` entry that is not a string or does not compile as a regex, a `denyPaths` entry that is not a non-empty string, or a value of either key that is neither a list nor a single string;
 - a skipped command rule, in the user's config or a trusted project's: a rule with an invalid or unknown field, a duplicate name, a rule over a size cap, and a `commandRuleFiles` entry that cannot be read, does not parse or lies outside the rules directory.

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { escapeRegExp } from "./agent-dir.ts";
+import { escapeRegExp, gateAssetPath } from "./agent-dir.ts";
 import { isWithin } from "./paths.ts";
 import { BASH_MAX_MATCH_LEN, inOrder, joinContinuations, type Tripwire, tripwireHit } from "./shell.ts";
 import { anyCommandIn, gitSubcommandIndex, mayExpand, wordBasename } from "./shell-words.ts";
@@ -187,7 +187,7 @@ export interface CommandRuleInput {
 
 /** The one directory rule files load from; self-protection denies agent writes to it. */
 export function commandRulesDir(agentDir: string): string {
-	return path.join(agentDir, "config", "pi-verdict-rules");
+	return gateAssetPath(agentDir, "rules");
 }
 
 /** Loads every command rule in order: the user's rule files, the user's inline rules, then the project's.

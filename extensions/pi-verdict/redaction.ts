@@ -29,26 +29,19 @@ export function redactedOr(redact: RedactorFn, input: Record<string, unknown>, t
 	return redact(input) ? PROTECTED_PATH_MARKER : text;
 }
 
-/** Returns a predicate that is true when a tool call names one of the `denyPaths` bases, anchored at `cwd`.
- *  It matches a call's extracted targets the way a `denyPaths` hit does, and any spelling of a base in its
- *  string values: absolute, cwd-relative, `~/`, `$HOME`, `${HOME}`, and the bare home-relative tail.
- *  It fails toward redaction, since an extra marker is harmless and a missed path leaks it to a model
- *  provider (ADR-0002); obfuscated spellings such as command substitution are the recorded residual.
- *  `strict` is the protected-path ask's form: spellings must sit on path-word boundaries and the bare
- *  tail is left out, because a false positive there blocks a legitimate call. */
-export function redactorFor(
-	cwd: string,
-	bases: readonly string[],
-	platform: RedactionPlatform = HOST_REDACTION_PLATFORM,
-	strict = false,
-): RedactorFn {
+/** The tool name the redactor grades a call under. A name no tool owns makes the payload's shape alone decide
+ *  its targets, so a call is redacted whatever tool carried it. */
+const ANY_TOOL_NAME = "";
+
+/** Returns every spelling of the `denyPaths` bases that a call can use: the base forms, the home-relative
+ *  `~/`, `$HOME` and `${HOME}` forms with their cwd-resolved forms, the separator-less prefix and the
+ *  cwd-relative form. The home-relative tail alone (`/.ssh/`) matches the same directory name in any other
+ *  tree, so `strict` leaves it out. */
+function protectedSpellings(cwd: string, bases: readonly string[], platform: RedactionPlatform, strict: boolean): Set<string> {
 	const spellings = new Set<string>();
 	const home = os.homedir();
 	for (const base of bases) {
 		for (const form of baseForms(base)) spellings.add(form);
-		// `~/` and `$HOME`/`${HOME}` spellings of the same base, plus the home-relative tail
-		// (e.g. `/.ssh/`) when the base sits under the user's home directory. The bare tail matches
-		// the same directory name in any other tree, so the strict ask match leaves it out.
 		const relativeToHome = home && isWithin(base, home, platform.caseInsensitive) ? base.slice(home.length) : null;
 		if (relativeToHome !== null && relativeToHome !== "") {
 			const prefixedForms = [`~${relativeToHome}`, `$HOME${relativeToHome}`, `{HOME}${relativeToHome}`];
@@ -64,7 +57,12 @@ export function redactorFor(
 		const relToCwd = isWithin(base, cwd, platform.caseInsensitive) ? path.relative(cwd, base) : null;
 		if (relToCwd) spellings.add(relToCwd);
 	}
-	if (spellings.size === 0) return () => false;
+	return spellings;
+}
+
+/** Returns a predicate that is true when a call's extracted targets, or any string in its arguments, lie
+ *  within or spell one of `spellings`. */
+function spellingMatcher(cwd: string, spellings: ReadonlySet<string>, platform: RedactionPlatform, strict: boolean): RedactorFn {
 	// A target hits when one of its `denyPathForms` equals a spelling or lies beneath it, as a `denyPaths`
 	// hit does; a command is tokenized first, so every spelling the `denyPaths` layer catches redacts here.
 	const hits = (text: string): boolean => {
@@ -73,8 +71,8 @@ export function redactorFor(
 		}
 		return false;
 	};
-	return (args: Readonly<Record<string, unknown>>): boolean => {
-		const access = toolAccess("", args); // name-agnostic: direction/unknown both key on payload shape only
+	return (args) => {
+		const access = toolAccess(ANY_TOOL_NAME, args);
 		for (const target of [...access.gradedReads, ...access.gradedWrites]) if (hits(target)) return true;
 		if (access.command !== null)
 			for (const token of bashPathTokens(commandForPathTokens(access.command, platform.win32))) if (hits(token)) return true;
@@ -83,6 +81,22 @@ export function redactorFor(
 		if (mentionsSpelling(collectStrings(args), spellings, platform, strict)) return true;
 		return mentionsSpelling([JSON.stringify(args)], spellings, platform, strict);
 	};
+}
+
+/** Returns a predicate that is true when a tool call names a `denyPaths` base, anchored at `cwd`, in any spelling
+ *  it can take: absolute, cwd-relative, `~/`, `$HOME`, `${HOME}`, or the bare home-relative tail.
+ *  It fails toward redaction, since an extra marker is harmless and a missed path leaks it to a model
+ *  provider (ADR-0002); obfuscated spellings such as command substitution are the recorded residual.
+ *  `strict` is the protected-path ask's form: spellings must sit on path-word boundaries and the bare
+ *  tail is left out, because a false positive there blocks a legitimate call. */
+export function redactorFor(
+	cwd: string,
+	bases: readonly string[],
+	platform: RedactionPlatform = HOST_REDACTION_PLATFORM,
+	strict = false,
+): RedactorFn {
+	const spellings = protectedSpellings(cwd, bases, platform, strict);
+	return spellings.size === 0 ? () => false : spellingMatcher(cwd, spellings, platform, strict);
 }
 
 /** What the platform changes about path comparison: Windows and macOS compare names without

@@ -21,7 +21,6 @@ export type { GateClock } from "./clock.ts";
 export { bindCompletion, type CompatLoader, type CompletionFn } from "./completion.ts";
 export { BASH_PATH_TOKENS, bashPathTokens } from "./deny-paths.ts";
 export {
-	declineDetail,
 	EXPLAIN_GATE_DEFAULT_PROMPT,
 	EXPLAIN_GATE_ROLE,
 	type ExplainGateArgs,
@@ -30,6 +29,7 @@ export {
 } from "./explain.ts";
 export { expandHostPath, hostPathForms, hostReadPath } from "./host-paths.ts";
 export type { PipelineHost } from "./model-call.ts";
+export { declineDetail } from "./present.ts";
 export { mentionsSpelling, type RedactionPlatform, type RedactorFn, redactorFor } from "./redaction.ts";
 export type { AutoModeDeps } from "./runtime.ts";
 export { buildProtectedSet, isProtectedReadPath, isProtectedWritePath } from "./self-protection.ts";

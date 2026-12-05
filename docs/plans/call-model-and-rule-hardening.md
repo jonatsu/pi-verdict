@@ -509,7 +509,7 @@ reason. A user `allow` such as `^npm (test|run)\b` or `^bash scripts/` still adm
 
   The item never denies by itself; the classifier decides.
 - **The excerpt.** The tool-access plan landed the excerpt helper: `actionCallLine` appends
-  `boundedExcerpt(content, EXCERPT_CHARS)`, marked `[excerpt: N of M chars]`, to a `write` or `edit` action only. Its
+  `boundedExcerpt(content, EXCERPT_MAX_CHARS)`, marked `[excerpt: N of M chars]`, to a `write` or `edit` action only. Its
   command branch returns before any excerpt, so item 10 extends that branch. After the command, each written target
   gets one line naming the file, followed by its excerpt:
   - a same-batch target uses the recorded payload, which for an `edit` is the patch text rather than the whole file;

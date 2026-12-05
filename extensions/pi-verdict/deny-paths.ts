@@ -1,6 +1,6 @@
 import * as os from "node:os";
 import * as path from "node:path";
-import { toolAccess } from "./access.ts";
+import { codeText, toolAccess } from "./access.ts";
 import { commandText, isCommandTool } from "./command-call.ts";
 import { baseForms, expandTilde, isWithin, kernelPath } from "./paths.ts";
 
@@ -215,7 +215,8 @@ export function callPathCandidates(
 	// kind "code" (eval): denyPaths extraction also runs over the code text via the
 	// same path-token scan bash commands use — an eval cell is free-form text, not a shell
 	// command line, but a path mention in it is exactly as real a signal.
-	const codeTokens = access.kind === "code" && access.command !== null ? bashPathTokens(access.command, work) : [];
+	const code = codeText(access);
+	const codeTokens = code !== null ? bashPathTokens(code, work) : [];
 	return [...access.gradedReads, ...access.gradedWrites, ...codeTokens];
 }
 
@@ -260,7 +261,8 @@ export function hitOmpDir(toolName: string, input: Record<string, unknown>, cwd:
 	// callPathCandidates' token extraction alone could miss a bare ".omp" with no path
 	// separator around it (e.g. `dest = ".omp"`), same rationale as the command branch above.
 	const access = toolAccess(toolName, input);
-	if (access.kind === "code" && access.command !== null && OMP_DIR_IN_COMMAND.test(access.command)) {
+	const code = codeText(access);
+	if (code !== null && OMP_DIR_IN_COMMAND.test(code)) {
 		return ".omp referenced in the code";
 	}
 	for (const candidate of callPathCandidates(toolName, input, cwd)) {

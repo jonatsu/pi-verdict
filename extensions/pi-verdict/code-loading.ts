@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { toolAccess } from "./access.ts";
+import { codeText, toolAccess } from "./access.ts";
 import { agentDirPath } from "./agent-dir.ts";
 import { commandText, isCommandTool } from "./command-call.ts";
 import { callPathCandidates, denyPathForms, expandPathSpelling } from "./deny-paths.ts";
@@ -318,7 +318,7 @@ export function hitCodeLoadPath(
 			if (kind && !lifted(form)) return { path: form, kind };
 		}
 	}
-	const text = command ?? (access.kind === "code" ? access.command : null);
+	const text = command ?? codeText(access);
 	const word = text === null ? null : CWD_LAUNCHER_WORD.exec(fold(text));
 	const launcher = word === null ? null : path.join(cwd, word[0]);
 	if (launcher !== null && !lifted(launcher)) return { path: launcher, kind: "working-directory launcher file" };

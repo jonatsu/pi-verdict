@@ -1,5 +1,4 @@
-import * as path from "node:path";
-import { agentDirPath, OWN_FILE_PATH } from "./agent-dir.ts";
+import { agentDirPath, gateAssetPath, OWN_FILE_PATH } from "./agent-dir.ts";
 import { AuditLog } from "./audit.ts";
 import { ensureStarterConfig, type LoadedRules, loadUserRules, type UserRules } from "./config.ts";
 import { anchorDenyPaths } from "./deny-paths.ts";
@@ -120,7 +119,7 @@ export class SessionState {
 	}
 
 	private makeAudit(rules: UserRules): AuditLog | null {
-		return rules.audit ? new AuditLog(path.join(this.agentDir, "verdicts")) : null;
+		return rules.audit ? new AuditLog(gateAssetPath(this.agentDir, "audit")) : null;
 	}
 
 	/** Reloads the user and trusted project rules and anchors `denyPaths` to `cwd` (ADR-0002); `/verdict` calls it after

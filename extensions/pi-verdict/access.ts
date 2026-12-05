@@ -218,13 +218,29 @@ function withGradedTargets(toolName: string, a: Omit<ToolAccess, "gradedReads" |
 	return { ...a, gradedReads: gradedForms(toolName, a.reads), gradedWrites: gradedForms(toolName, a.writes), globbed };
 }
 
+/** The targets a call names: a mutating call's writes, every other call's reads. An unknown tool's reads
+ *  are included, so the protected-path asks name them. */
+export function accessTargets(access: ToolAccess): readonly string[] {
+	return access.direction === "mutating" ? access.writes : access.reads;
+}
+
+/** The wording for a multi-target call's full target set, shared by the action line and the dialog detail. */
+export function multiTargetLabel(targets: readonly string[]): string {
+	return `${targets.length} targets: ${targets.join(", ")}`;
+}
+
+/** Returns the code text of an `eval`-style call, or null when the call carries none. */
+export function codeText(access: ToolAccess): string | null {
+	return access.kind === "code" ? access.command : null;
+}
+
 /** Dialog-only suffix (ADR-0002: local plaintext, never a block reason) naming a multi-target
  *  edit's full target set — the matched denyPaths/gateOmpDir base alone does not say which of
  *  N targets in a multi-header edit it was. Empty for a single-target call (bit-for-bit
  *  unchanged `detail`). */
 export function multiTargetDetailSuffix(access: ToolAccess): string {
-	const all = access.direction === "mutating" ? access.writes : access.reads;
-	return all.length > 1 ? ` (${all.length} targets: ${all.join(", ")})` : "";
+	const all = accessTargets(access);
+	return all.length > 1 ? ` (${multiTargetLabel(all)})` : "";
 }
 
 /** Lexical + kernel-true forms of each target: omp opens an absolute input verbatim, so a

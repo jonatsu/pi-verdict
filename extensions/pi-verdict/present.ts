@@ -1,7 +1,8 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { parseJevReason } from "../jev-adapter.ts";
 import type { AllowVerdict, AskVerdict, DenyVerdict, Verdict, VerdictSource } from "./adjudicate.ts";
-import { declineDetail, type ExplainGateResult, explainGate } from "./explain.ts";
+import { sanitize } from "./clean-text.ts";
+import { type ExplainGateResult, explainGate } from "./explain.ts";
 import { resolveExplainGate } from "./model-roles.ts";
 import { anyRedactor, PROTECTED_PATH_MARKER, type RedactorFn } from "./redaction.ts";
 import { completionFor, type GateRuntime } from "./runtime.ts";
@@ -36,6 +37,16 @@ export function blockReason(state: SessionState, tag: BlockTag, detail: string):
 	const stated = state.policyDegraded ? `${detail} ${POLICY_DEGRADED.blockNote}` : detail;
 	const clean = stated.trim().replace(/\.+$/, "");
 	return `[auto-mode ${tag} block] BLOCKED — this action did NOT run. Reason: ${clean || "(no further reason given)"}. Report the block to the user; never claim it succeeded or completed.`;
+}
+
+/** Agent-facing decline detail: the user's own explanation (single line, sanitized, length-capped) when given. */
+export function declineDetail(base: string, reason: string | undefined): string {
+	const text = reason
+		? sanitize(reason)
+				.replace(/\s*[\r\n\u2028\u2029\u0085]+\s*/g, " ")
+				.trim()
+		: "";
+	return text ? `${base}, saying: "${text}"` : base;
 }
 
 /** One tool call as the presentation sees it. */

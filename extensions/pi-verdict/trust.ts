@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { agentDirPath, samePath } from "./agent-dir.ts";
+import { agentDirPath, gateAssetPath, samePath } from "./agent-dir.ts";
 import { baseForms } from "./paths.ts";
 import { errorMessage, isRecord, readJsonObject } from "./untyped.ts";
 
@@ -13,7 +13,7 @@ export const NEVER_CHOICE = "Never — ignore it and don't ask again";
 
 /** The trust store of `agentDir`, the global agent directory when none is given. */
 export function trustStorePath(agentDir: string = agentDirPath()): string {
-	return path.join(agentDir, "config", "pi-verdict-trust.json");
+	return gateAssetPath(agentDir, "trust");
 }
 
 /** The directory that contains the project's dot dir */

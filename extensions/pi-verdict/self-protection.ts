@@ -1,7 +1,7 @@
 import * as os from "node:os";
 import * as path from "node:path";
-import { collectStrings, type ToolAccess } from "./access.ts";
-import { escapeRegExp } from "./agent-dir.ts";
+import { codeText, collectStrings, type ToolAccess } from "./access.ts";
+import { escapeRegExp, gateAssetName, gateAssetPath, PLUGIN_OVERRIDES_FILE } from "./agent-dir.ts";
 import { commandText, isCommandTool } from "./command-call.ts";
 import { toRuleForm } from "./floor.ts";
 import { baseForms, CASE_INSENSITIVE_FS, expandTilde, foldCase, isWithin, kernelForms, rebuiltForms, relativeBeneath } from "./paths.ts";
@@ -53,10 +53,10 @@ export function buildProtectedSet(agentDir: string, ownFile: string | null, case
 	const exact = new Set<string>();
 	const prefixes = new Set<string>();
 	// The gate's decision inputs: the policy and the project-trust store.
-	for (const f of baseForms(path.join(agentDir, "config", "pi-verdict.json"))) exact.add(f);
-	for (const f of baseForms(path.join(agentDir, "config", "pi-verdict-trust.json"))) exact.add(f);
+	for (const f of baseForms(gateAssetPath(agentDir, "policy"))) exact.add(f);
+	for (const f of baseForms(gateAssetPath(agentDir, "trust"))) exact.add(f);
 	// The rule files the policy loads command rules from (ADR-0013).
-	for (const f of baseForms(path.join(agentDir, "config", "pi-verdict-rules"))) prefixes.add(f);
+	for (const f of baseForms(gateAssetPath(agentDir, "rules"))) prefixes.add(f);
 
 	const install = ownFile ? installTargets(agentDir, ownFile) : [];
 	for (const { target, isExact } of install) (isExact ? exact : prefixes).add(target);
@@ -67,19 +67,19 @@ export function buildProtectedSet(agentDir: string, ownFile: string | null, case
 	for (const f of enablement) exact.add(f);
 	// Matches a project `plugin-overrides.json` under `.omp` or `.pi`, which can disable the gate too.
 	const flags = caseInsensitive ? "i" : "";
-	const withCase = (re: RegExp): RegExp => new RegExp(re.source, flags);
-	const writePatterns = [withCase(/(?:^|[\\/])\.(?:omp|pi)[\\/]plugin-overrides\.json$/)];
+	const writePatterns = [new RegExp(String.raw`(?:^|[\\/])\.(?:omp|pi)[\\/]${escapeRegExp(PLUGIN_OVERRIDES_FILE)}$`, flags)];
 
 	// Every spelling of a gate config path contains its file name; the install, enablement and audit
 	// paths need each spelling.
-	const bashPatterns: RegExp[] = [/pi-verdict\.json/, /pi-verdict-trust\.json/, /pi-verdict-rules/, /plugin-overrides\.json/].map(withCase);
+	const spelledNames = [gateAssetName("policy"), gateAssetName("trust"), gateAssetName("rules"), PLUGIN_OVERRIDES_FILE];
+	const bashPatterns: RegExp[] = spelledNames.map((name) => new RegExp(escapeRegExp(name), flags));
 	if (installTargetPaths.size > 0) bashPatterns.push(pathAlternation([...installTargetPaths], agentDir, flags));
 	if (enablement.length > 0) bashPatterns.push(pathAlternation(enablement, agentDir, flags));
 
 	// The trust store is read-denied beside the audit directory, because reading it maps the route
 	// to tampering with it.
-	const verdictsForms = baseForms(path.join(agentDir, "verdicts"));
-	const trustForms = baseForms(path.join(agentDir, "config", "pi-verdict-trust.json"));
+	const verdictsForms = baseForms(gateAssetPath(agentDir, "audit"));
+	const trustForms = baseForms(gateAssetPath(agentDir, "trust"));
 	for (const f of verdictsForms) prefixes.add(f);
 	bashPatterns.push(pathAlternation(verdictsForms, agentDir, flags));
 	const readDenied = [...verdictsForms, ...trustForms];
@@ -197,15 +197,24 @@ function relativeInstallTargets(kind: InstallKind, segs: readonly string[]): Rel
 	return targets;
 }
 
+/** The segments of an npm package directory: `@scope/pkg` is two, `pkg` is one. */
+const NPM_SCOPED_DEPTH = 2;
+const NPM_UNSCOPED_DEPTH = 1;
+/** A git install holds at least `<host>/<path>` before its package, so an `extensions` segment counts only from
+ *  this index on. */
+const GIT_HOST_DEPTH = 2;
+/** The package depth for a git install with no `extensions` segment: `<host>/<owner>/<repo>`. */
+const GIT_PACKAGE_FALLBACK_DEPTH = 3;
+
 /** Segments of the package root inside an install root. npm scopes are two-segment dirs
  *  (@scope/pkg): protect the package, not the whole scope dir. A git install is
  *  `<host>/<path>/…` with a path of unknown depth, so the package ends where `extensions` starts. */
 function packageDepth(kind: InstallKind, segs: readonly string[]): number {
 	if (kind === "git") {
-		const at = segs.findIndex((seg, k) => k >= 2 && seg === "extensions");
-		return at > 0 ? at : Math.min(3, segs.length - 1);
+		const at = segs.findIndex((seg, k) => k >= GIT_HOST_DEPTH && seg === "extensions");
+		return at > 0 ? at : Math.min(GIT_PACKAGE_FALLBACK_DEPTH, segs.length - 1);
 	}
-	return segs[0].startsWith("@") ? 2 : 1;
+	return segs[0].startsWith("@") ? NPM_SCOPED_DEPTH : NPM_UNSCOPED_DEPTH;
 }
 
 /** Returns the plugin workspace roots: `plugins/` inside the agent directory and beside it. */
@@ -292,6 +301,13 @@ function bashDirectoryTargets(command: string, agentDir: string): string[] {
 	return out;
 }
 
+/** The deny reasons of this layer, which the agent reads; a path in one is a target the call itself named. */
+const COMMAND_TOUCHES_GATE = "self-protection layer (ADR-0005): command touches the permission gate's own files — user-editable only";
+const auditReadReason = (target: string): string =>
+	`self-protection layer (#54): ${target} holds the gate's verdict audit records or trust store — agent reads are denied (untrusted raw model output inside); view them outside the agent`;
+const gateWriteReason = (target: string): string =>
+	`self-protection layer (ADR-0005): ${target} is part of the permission gate itself; agent-side modification is denied — edit it manually outside the agent if intended`;
+
 /** Returns a deny that no configuration exempts when the call's inputs touch the gate's own files, or
  *  null to hand the call to the next layer. The access direction selects the check; the paths come
  *  from the call's inputs, so a tool the gate does not know gets the write check. */
@@ -311,10 +327,7 @@ export function selfProtectCheck(
 	switch (access.direction) {
 		case "observing":
 			for (const s of [...strings, ...access.gradedReads]) {
-				if (isProtectedReadPath(s, cwd, prot))
-					return selfDeny(
-						`self-protection layer (#54): ${s} holds the gate's verdict audit records or trust store — agent reads are denied (untrusted raw model output inside); view them outside the agent`,
-					);
+				if (isProtectedReadPath(s, cwd, prot)) return selfDeny(auditReadReason(s));
 			}
 			return null;
 		case "mutating":
@@ -332,18 +345,13 @@ function selfProtectWrite(strings: readonly string[], access: ToolAccess, cwd: s
 	// Any input string in the protected set denies. The adapter's targets count too, because an
 	// apply-patch header names its file inside one raw string.
 	for (const s of [...strings, ...access.gradedWrites, ...access.gradedReads]) {
-		if (isProtectedWritePath(s, cwd, prot))
-			return selfDeny(
-				`self-protection layer (ADR-0005): ${s} is part of the permission gate itself; agent-side modification is denied — edit it manually outside the agent if intended`,
-			);
+		if (isProtectedWritePath(s, cwd, prot)) return selfDeny(gateWriteReason(s));
 	}
 	// An eval cell can run shell lines, so the command signatures run over its code text too.
-	const code = access.kind === "code" ? access.command : null;
+	const code = codeText(access);
 	if (code !== null && prot.bashPatterns.some((re) => re.test(code))) return selfDeny(COMMAND_TOUCHES_GATE);
 	return null;
 }
-
-const COMMAND_TOUCHES_GATE = "self-protection layer (ADR-0005): command touches the permission gate's own files — user-editable only";
 
 /** A self-protection deny, which no configuration exempts (`autoDeny:false` included). */
 function selfDeny(reason: string): RuleResult {

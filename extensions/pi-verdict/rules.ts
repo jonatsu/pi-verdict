@@ -1,4 +1,4 @@
-import { multiTargetDetailSuffix, type ToolAccess, toolAccess, userRuleTargets } from "./access.ts";
+import { codeText, multiTargetDetailSuffix, type ToolAccess, toolAccess, userRuleTargets } from "./access.ts";
 import { ACTION_LINE_MAX_CHARS, actionCallLine } from "./action-line.ts";
 import { allowOperandsAdmit } from "./allow-operands.ts";
 import { hitCodeLoadPath } from "./code-loading.ts";
@@ -20,6 +20,7 @@ import {
 	classifyPyShellLines,
 	type FloorHit,
 	type FloorLift,
+	PY_EVAL_LANGUAGE,
 	pyEvalShellLines,
 	type RuleResult,
 } from "./shell.ts";
@@ -128,11 +129,16 @@ function readCall(toolName: string, input: Record<string, unknown>, ctx: RuleCon
 	};
 }
 
+/** The code text of a Python `eval` cell, or null for any other call. */
+function pythonCell(input: Record<string, unknown>, access: ToolAccess): string | null {
+	return input.language === PY_EVAL_LANGUAGE ? codeText(access) : null;
+}
+
 /** The shell text of a call: a command tool's command, or the shell lines of a Python cell; empty otherwise. */
 function shellText(toolName: string, input: Record<string, unknown>, access: ToolAccess): string {
 	if (isCommandTool(toolName)) return commandText(input);
-	if (access.kind === "code" && access.command !== null && input.language === "py") return pyEvalShellLines(access.command).join("\n");
-	return "";
+	const cell = pythonCell(input, access);
+	return cell === null ? "" : pyEvalShellLines(cell).join("\n");
 }
 
 /** Returns the built-in floor's grade for the call, before any target shape turns its allow gray. */
@@ -156,7 +162,7 @@ function gradeBase(call: RuleCall, ctx: RuleContext): RuleResult {
 	if (access.direction === "observing") {
 		return classifyReads(observedTargets(access, ctx.commandCwd), ctx.commandCwd, floorOn, ctx.host, overrides);
 	}
-	if (access.kind === "code" && access.command !== null && input.language === "py") {
+	if (pythonCell(input, access) !== null) {
 		// The bash floor grades only the shell lines of a Python cell: its rules are written for
 		// commands, so the code text itself never reaches them.
 		const lines = shellText(toolName, input, access);
@@ -262,7 +268,8 @@ function withholdFloorAllow(grade: RuleResult, call: RuleCall, ctx: RuleContext)
 function userDeny(call: RuleCall, ctx: RuleContext): RuleResult | null {
 	const { access, targets } = call;
 	const urls = access.direction === "unknown" ? [] : [...access.gradedReads, ...access.gradedWrites].filter(isHostInternalUrl);
-	const denyTargets = [...targets, ...urls, ...(access.kind === "code" && access.command !== null ? [access.command] : [])];
+	const code = codeText(access);
+	const denyTargets = [...targets, ...urls, ...(code !== null ? [code] : [])];
 	for (const re of ctx.userRules.deny) {
 		if (denyTargets.some((t) => re.test(t))) return { verdict: "deny", reason: `user deny rule: ${re.source}`, rule: "user-deny" };
 	}

@@ -57,12 +57,40 @@ export function resolveAgentDir(ownFile: string | null, home: string, envAgentDi
 	return path.join(home, ".pi", "agent");
 }
 
+/** The gate's own files and directories below the agent directory, as path segments. Self-protection guards
+ *  each one and the modules that read or write one build its path from here, so a rename cannot leave the
+ *  guard behind. */
+export const GATE_ASSETS = {
+	/** The user policy file. */
+	policy: ["config", "pi-verdict.json"],
+	/** The project-trust store. */
+	trust: ["config", "pi-verdict-trust.json"],
+	/** The directory command-rule files load from. */
+	rules: ["config", "pi-verdict-rules"],
+	/** The verdict audit directory. */
+	audit: ["verdicts"],
+} as const;
+
+/** The plugin enablement file in a host dot directory, which can disable the gate for a project. */
+export const PLUGIN_OVERRIDES_FILE = "plugin-overrides.json";
+
+/** Returns the path of one of the gate's assets under `agentDir`. */
+export function gateAssetPath(agentDir: string, asset: keyof typeof GATE_ASSETS): string {
+	return path.join(agentDir, ...GATE_ASSETS[asset]);
+}
+
+/** The file or directory name of an asset, which a shell command spells inside any longer path. */
+export function gateAssetName(asset: keyof typeof GATE_ASSETS): string {
+	const segments = GATE_ASSETS[asset];
+	return segments[segments.length - 1];
+}
+
 export function agentDirPath(): string {
 	return resolveAgentDir(OWN_FILE_PATH, os.homedir(), process.env.PI_CODING_AGENT_DIR);
 }
 
 export function userConfigPath(agentDir: string = agentDirPath()): string {
-	return path.join(agentDir, "config", "pi-verdict.json");
+	return gateAssetPath(agentDir, "policy");
 }
 
 /** The project directory name mirrors the host tree: ~/.omp/agent → ".omp", ~/.pi/agent → ".pi" */
@@ -92,7 +120,7 @@ export function findProjectConfig(cwd: string, agentDir: string): string | null 
 	let dir = path.resolve(cwd);
 	for (;;) {
 		if (isProjectConfigStop(dir, agentDir)) return null;
-		const candidate = path.join(dir, dot, "pi-verdict.json");
+		const candidate = path.join(dir, dot, gateAssetName("policy"));
 		if (fs.existsSync(candidate)) return candidate;
 		const parent = path.dirname(dir);
 		if (parent === dir) return null;
