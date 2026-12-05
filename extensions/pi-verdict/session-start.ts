@@ -1,10 +1,10 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { type CoverageToolInfo, sideEffectingToolsWarning, toolCoverageReport } from "./access.ts";
-import { agentDirPath, findProjectConfig, userConfigPath } from "./agent-dir.ts";
+import { findProjectConfig, userConfigPath } from "./agent-dir.ts";
 import { publishRootUi, releaseRootUi } from "./root-ui.ts";
 import type { GateRuntime } from "./runtime.ts";
 import { POLICY_DEGRADED, type RulesLoadReport } from "./state.ts";
 import { hostBudgetAdvice, subagentIdentity } from "./subagent.ts";
+import { type CoverageToolInfo, sideEffectingToolsWarning, toolCoverageReport } from "./tool-coverage.ts";
 import {
 	NEVER_CHOICE,
 	NOT_NOW_CHOICE,
@@ -43,12 +43,13 @@ export function reloadRules(rt: GateRuntime, ctx: ExtensionContext): void {
 /** The trust prompt for a project config the user has not decided on, or null when there is nothing to ask. Root
  *  sessions with a UI only. Null is returned synchronously, so a session with nothing to ask starts without an await. */
 function pendingTrustPrompt(rt: GateRuntime, ctx: ExtensionContext): Promise<void> | null {
-	const pp = findProjectConfig(ctx.cwd, agentDirPath());
+	const pp = findProjectConfig(ctx.cwd, rt.state.agentDir);
 	if (!pp) return null;
 	const root = projectRootOf(pp);
 	// "undecided" also covers a trusted root whose override changed since approval, so the user judges the new
 	// content (ADR-0006).
-	if (projectTrustState(root, pp, readTrustStore()) !== "undecided" || !ctx.hasUI || subagentIdentity(ctx) !== null) return null;
+	if (projectTrustState(root, pp, readTrustStore(rt.state.agentDir)) !== "undecided" || !ctx.hasUI || subagentIdentity(ctx) !== null)
+		return null;
 	return askProjectTrust(rt, ctx, pp, root);
 }
 
@@ -59,10 +60,10 @@ async function askProjectTrust(rt: GateRuntime, ctx: ExtensionContext, pp: strin
 	);
 	if (choice === TRUST_CHOICE) {
 		rt.sessionTrustedRoot = root;
-		const err = recordTrust(root, "trusted", pp);
+		const err = recordTrust(root, "trusted", pp, rt.state.agentDir);
 		if (err) ctx.ui.notify(`pi-verdict: trust decision not saved (${err}) — applies to this session only`, "warning");
 	} else if (choice === NEVER_CHOICE) {
-		const err = recordTrust(root, "untrusted", pp);
+		const err = recordTrust(root, "untrusted", pp, rt.state.agentDir);
 		if (err) ctx.ui.notify(`pi-verdict: trust decision not saved (${err}) — you will be asked again`, "warning");
 	}
 	// Dismissed, or "not now": nothing is recorded, and the project config stays unapplied this session.
@@ -112,7 +113,7 @@ export async function startSession(rt: GateRuntime, ctx: ExtensionContext): Prom
 	if (report.project?.applied) ctx.ui.notify(`pi-verdict: project overrides applied from ${report.project.path}`, "info");
 	if (report.project && !report.project.trusted)
 		ctx.ui.notify(
-			`pi-verdict: project config ${report.project.path} ignored — project not trusted (decisions: ${trustStorePath()})`,
+			`pi-verdict: project config ${report.project.path} ignored — project not trusted (decisions: ${trustStorePath(state.agentDir)})`,
 			"info",
 		);
 	// The user chose to exempt a side-effecting tool; the gate says so rather than stay silent about it.

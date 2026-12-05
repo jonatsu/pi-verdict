@@ -13,7 +13,6 @@ import { handleToolCall } from "./tool-call.ts";
 import { registerConfigEditor } from "./ui/config-editor.ts";
 import { refreshStatus } from "./ui/status.ts";
 
-export { expandHostPath, hostPathForms, hostReadPath } from "./access.ts";
 export { type AdjudicateEnv, adjudicate, resolveAskWithoutHuman, type Verdict, type VerdictSource } from "./adjudicate.ts";
 export { resolveAgentDir } from "./agent-dir.ts";
 export { AuditLog, type AuditRecord, type FallbackAudit, type RuleVerdictRecord } from "./audit.ts";
@@ -29,6 +28,7 @@ export {
 	type ExplainGateResult,
 	explainGate,
 } from "./explain.ts";
+export { expandHostPath, hostPathForms, hostReadPath } from "./host-paths.ts";
 export type { PipelineHost } from "./model-call.ts";
 export { mentionsSpelling, type RedactionPlatform, type RedactorFn, redactorFor } from "./redaction.ts";
 export type { AutoModeDeps } from "./runtime.ts";

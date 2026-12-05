@@ -1,7 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { SessionDir } from "./access.ts";
 import { sanitize } from "./action-line.ts";
 import { buildTranscript } from "./classifier.ts";
+import type { SessionDir } from "./command-call.ts";
 import type { CompletionFn } from "./completion.ts";
 import { callModelOnce, type PipelineHost, type ThinkingLevel } from "./model-call.ts";
 import type { RedactorFn } from "./redaction.ts";

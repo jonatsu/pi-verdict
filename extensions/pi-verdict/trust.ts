@@ -10,8 +10,9 @@ export const TRUST_CHOICE = "Trust — apply this project's config (remembered)"
 export const NOT_NOW_CHOICE = "Not now — ignore it this session";
 export const NEVER_CHOICE = "Never — ignore it and don't ask again";
 
-export function trustStorePath(): string {
-	return path.join(agentDirPath(), "config", "pi-verdict-trust.json");
+/** The trust store of `agentDir`, the global agent directory when none is given. */
+export function trustStorePath(agentDir: string = agentDirPath()): string {
+	return path.join(agentDir, "config", "pi-verdict-trust.json");
 }
 
 /** The directory that contains the project's dot dir */
@@ -41,8 +42,9 @@ function hashFile(p: string): string | null {
 	}
 }
 
-export function readTrustStore(): TrustStore {
-	const p = trustStorePath();
+/** Reads the trust store of `agentDir`, the global agent directory when none is given; a missing file is an empty store. */
+export function readTrustStore(agentDir: string = agentDirPath()): TrustStore {
+	const p = trustStorePath(agentDir);
 	if (!fs.existsSync(p)) return { trusted: [], untrusted: [], hashes: {}, error: null };
 	let raw: unknown;
 	try {
@@ -94,8 +96,13 @@ export function projectTrustState(root: string, configPath: string, store: Trust
 /** Persist a trust decision for a project root (and, for "trusted", the approved
  *  override's content hash). Returns an error message, or null on success.
  *  A damaged file is never overwritten (the user may have hand-edited it). */
-export function recordTrust(root: string, decision: "trusted" | "untrusted", configPath: string | null = null): string | null {
-	const store = readTrustStore();
+export function recordTrust(
+	root: string,
+	decision: "trusted" | "untrusted",
+	configPath: string | null = null,
+	agentDir: string = agentDirPath(),
+): string | null {
+	const store = readTrustStore(agentDir);
 	if (store.error !== null) return store.error;
 	const key = path.resolve(root);
 	const trusted = store.trusted.filter((e) => !rootIn(root, [e]));
@@ -109,7 +116,7 @@ export function recordTrust(root: string, decision: "trusted" | "untrusted", con
 	} else {
 		untrusted.push(key);
 	}
-	const p = trustStorePath();
+	const p = trustStorePath(agentDir);
 	try {
 		fs.mkdirSync(path.dirname(p), { recursive: true });
 		fs.writeFileSync(p, JSON.stringify({ trusted, untrusted, hashes }, null, 2) + "\n");

@@ -1,5 +1,4 @@
 import { parseJevConfidence } from "../jev-adapter.ts";
-import { resolveCommandCwd } from "./access.ts";
 import { actionCallLine } from "./action-line.ts";
 import type { AuditRecord, FallbackAudit } from "./audit.ts";
 import {
@@ -11,6 +10,7 @@ import {
 	type ModelCall,
 	type VerdictWord,
 } from "./classifier.ts";
+import { resolveCommandCwd } from "./command-call.ts";
 import type { CompletionFn } from "./completion.ts";
 import type { UserRules } from "./config.ts";
 import type { HostKind } from "./floor.ts";

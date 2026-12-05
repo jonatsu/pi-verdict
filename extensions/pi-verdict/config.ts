@@ -439,7 +439,7 @@ function applyProjectOverride(
 	const projectFile = where.cwd === null ? null : findProjectConfig(where.cwd, where.agentDir);
 	if (!projectFile) return { raw: user, project: null, commandRules: undefined };
 	const root = projectRootOf(projectFile);
-	const store = readTrustStore();
+	const store = readTrustStore(where.agentDir);
 	if (store.error) report.note(store.error);
 	const trusted = isProjectTrusted(root, projectFile, store, where.sessionTrustedRoot);
 	const unapplied: ProjectOverlay = { raw: user, project: { path: projectFile, trusted, applied: false }, commandRules: undefined };

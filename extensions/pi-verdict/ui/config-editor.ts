@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { agentDirPath, findProjectConfig, projectDotDir, samePath, userConfigPath } from "../agent-dir.ts";
+import { findProjectConfig, projectDotDir, samePath, userConfigPath } from "../agent-dir.ts";
 import { EMPTY_RULES, USER_CONFIG_TEMPLATE } from "../config.ts";
 import type { GateRuntime } from "../runtime.ts";
 import { reloadRules } from "../session-start.ts";
@@ -96,6 +96,8 @@ type ConfigKind = "user" | "local";
 
 /** What the editor needs from the running gate. */
 interface ConfigEditorHost {
+	/** The agent directory whose project config lookup and trust store the editor reads. */
+	readonly agentDir: string;
 	/** The project root the user trusted for this session only; a reload must honor it. */
 	readonly sessionTrustedRoot: string | null;
 	/** Reloads the rules after a saved edit and reports the load. */
@@ -147,9 +149,9 @@ const SCALAR_KEYS: readonly ScalarKey[] = [
 const choiceLabel = (s: ScalarKey, c: ScalarChoice): string => (c.value === EMPTY_RULES[s.key] ? `${c.label} (default)` : c.label);
 
 /** Picks the file `/verdict [user|local]` edits; null when there is none (already notified) or the user cancelled. */
-async function pickTarget(args: string, ctx: ExtensionContext): Promise<{ kind: ConfigKind; file: string } | null> {
+async function pickTarget(args: string, ctx: ExtensionContext, agentDir: string): Promise<{ kind: ConfigKind; file: string } | null> {
 	const arg = args.trim().toLowerCase();
-	const localFile = projectConfigTarget(ctx.cwd, agentDirPath());
+	const localFile = projectConfigTarget(ctx.cwd, agentDir);
 	if (arg === "user") return { kind: "user", file: userConfigPath() };
 	if (arg === "local") {
 		if (localFile !== null) return { kind: "local", file: localFile };
@@ -178,7 +180,11 @@ export function registerConfigEditor(rt: GateRuntime): void {
 	rt.pi.registerCommand("verdict", {
 		description: "Edit pi-verdict rules (allow/deny/denyPaths/tools/rules lists, gateOmpDir switch, footer style): /verdict [user|local]",
 		handler: (args, ctx) =>
-			runConfigEditor(args, ctx, { sessionTrustedRoot: rt.sessionTrustedRoot, reloadRules: (c) => reloadRules(rt, c) }),
+			runConfigEditor(args, ctx, {
+				agentDir: rt.state.agentDir,
+				sessionTrustedRoot: rt.sessionTrustedRoot,
+				reloadRules: (c) => reloadRules(rt, c),
+			}),
 	});
 }
 
@@ -187,7 +193,7 @@ async function runConfigEditor(args: string, ctx: ExtensionContext, host: Config
 		ctx.ui.notify("pi-verdict: /verdict needs an interactive UI", "warning");
 		return;
 	}
-	const target = await pickTarget(args, ctx);
+	const target = await pickTarget(args, ctx, host.agentDir);
 	if (target === null) return;
 	const loaded = readConfigObject(target.file, target.kind);
 	if ("error" in loaded) {
@@ -198,7 +204,7 @@ async function runConfigEditor(args: string, ctx: ExtensionContext, host: Config
 		const root = projectRootOf(target.file);
 		const trusted =
 			(host.sessionTrustedRoot !== null && rootIn(root, [host.sessionTrustedRoot])) ||
-			projectTrustState(root, target.file, readTrustStore()) === "trusted";
+			projectTrustState(root, target.file, readTrustStore(host.agentDir)) === "trusted";
 		if (!trusted)
 			ctx.ui.notify(
 				`pi-verdict: project ${root} is not trusted — edits are saved but not applied until you trust it (prompted at session start)`,

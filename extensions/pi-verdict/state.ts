@@ -86,7 +86,8 @@ export class SessionState {
 	userRules: UserRules;
 	audit: AuditLog | null;
 	private denyPathBases: string[] | null = null;
-	private readonly agentDir: string;
+	/** The agent directory this state reads its config and trust store from. */
+	readonly agentDir: string;
 	/** Root-session verdicts only; an ask counts once whatever the user answers. A `/verdict` reload keeps them. */
 	private counts: VerdictCounts = { ...NO_VERDICTS };
 	/** The user's own policy did not load in full; while set, every model-originated allow becomes an ask (ADR-0010). */

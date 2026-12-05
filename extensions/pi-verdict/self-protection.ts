@@ -1,7 +1,8 @@
 import * as os from "node:os";
 import * as path from "node:path";
-import { collectStrings, commandText, isCommandTool, type ToolAccess } from "./access.ts";
+import { collectStrings, type ToolAccess } from "./access.ts";
 import { escapeRegExp } from "./agent-dir.ts";
+import { commandText, isCommandTool } from "./command-call.ts";
 import { expandHome, toRuleForm } from "./floor.ts";
 import { baseForms, isWithin, kernelForms, rebuiltForms, relativeBeneath } from "./paths.ts";
 import type { RuleResult } from "./shell.ts";

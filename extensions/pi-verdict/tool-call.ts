@@ -1,8 +1,8 @@
 import type { ExtensionContext, ToolCallEvent } from "@earendil-works/pi-coding-agent";
-import { resolveCommandCwd } from "./access.ts";
 import { actionCallLine, toolCallLine } from "./action-line.ts";
 import { type AdjudicateEnv, type AskVerdict, adjudicate, resolveAskWithoutHuman, type Verdict } from "./adjudicate.ts";
 import type { AuditRecord } from "./audit.ts";
+import { resolveCommandCwd } from "./command-call.ts";
 import type { UserRules } from "./config.ts";
 import { resolveClassifier, resolveFallbackClassifier } from "./model-roles.ts";
 import { type AskWait, blockReason, type GateBlock, type PresentedCall, presentVerdict } from "./present.ts";

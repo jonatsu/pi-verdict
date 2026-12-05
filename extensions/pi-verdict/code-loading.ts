@@ -1,8 +1,9 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { commandText, isCommandTool, toolAccess } from "./access.ts";
+import { toolAccess } from "./access.ts";
 import { agentDirPath } from "./agent-dir.ts";
+import { commandText, isCommandTool } from "./command-call.ts";
 import { callPathCandidates, denyPathForms, expandPathSpelling } from "./deny-paths.ts";
 import { baseForms, fold, rebuiltForms } from "./paths.ts";
 

@@ -229,7 +229,11 @@ flowchart BT
     commandrules[command-rules: rulebook loader and word matcher]
     config[config + trust: user policy, project trust]
     floor[floor: path sensitivity S0-S5]
-    access[access: tool-access adapter, host path spellings]
+    hostpaths[host-paths: the forms a path can take before the host opens it]
+    commandcall[command-call: command tools, command text, command cwd]
+    patchtargets[patch-targets: paths in a hashline or apply-patch payload]
+    access[access: tool-access adapter]
+    toolcoverage[tool-coverage: session-start check of host tools against the adapter]
     actionline[action-line: a call as a transcript line]
   end
   subgraph layers [rule steps]
@@ -240,6 +244,7 @@ flowchart BT
     gitreach[git-reach: whether an allowed git call stays in the project]
     allowops[allow-operands: what a user allow may admit]
     deletes[delete-grade: recursive deletes graded by target]
+    secretreaders[secret-readers: the operands each reading command reads as files]
     secretreads[secret-reads: shell commands that read a secret file]
     shellstate[shell-state: which allows the session's shell state voids]
     rules[rules: the step chain]
@@ -283,7 +288,7 @@ session state, the master switch, the debug flag and the host seams. Two seams a
 handler budget reader, and the `clock` that times a subagent ask's window. `present` builds on `runtime`,
 `model-roles` and the dialog, and `tool-call` builds on `present`.
 
-`config` sits in the bottom group because `access` reads its tool-name lists from it, lists that belong with the
+`config` sits in the bottom group because `tool-coverage` reads its tool-name lists from it, lists that belong with the
 tool-access adapter itself.
 
 `jev-adapter.ts` sits beside the gate as a second extension: it registers the jev classifier backend (ADR-0003),

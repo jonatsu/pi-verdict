@@ -1,22 +1,15 @@
-import {
-	commandText,
-	isCommandTool,
-	isHostInternalUrl,
-	multiTargetDetailSuffix,
-	readMayRelocate,
-	type ToolAccess,
-	toolAccess,
-	userRuleTargets,
-} from "./access.ts";
+import { multiTargetDetailSuffix, type ToolAccess, toolAccess, userRuleTargets } from "./access.ts";
 import { ACTION_LINE_MAX_CHARS, actionCallLine } from "./action-line.ts";
 import { allowOperandsAdmit } from "./allow-operands.ts";
 import { hitCodeLoadPath } from "./code-loading.ts";
+import { commandText, isCommandTool } from "./command-call.ts";
 import { type CommandRule, type CommandRuleAction, matchingCommandRules } from "./command-rules.ts";
 import type { UserRules } from "./config.ts";
 import { commandWorkingDirectory, type DeleteContext, deleteGrader } from "./delete-grade.ts";
 import { hitDenyPaths, hitOmpDir } from "./deny-paths.ts";
 import { classifyReads, classifyWrites, globStaysInProject, type HostKind, isDeviceUrl, s0DirectoryBeneath } from "./floor.ts";
 import { overrideFor } from "./floor-overrides.ts";
+import { isHostInternalUrl, readMayRelocate } from "./host-paths.ts";
 import { baseForms } from "./paths.ts";
 import type { CallPredicate } from "./redaction.ts";
 import { secretReads } from "./secret-reads.ts";

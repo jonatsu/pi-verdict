@@ -1,6 +1,7 @@
 import * as os from "node:os";
 import * as path from "node:path";
-import { commandText, isCommandTool, toolAccess } from "./access.ts";
+import { toolAccess } from "./access.ts";
+import { commandText, isCommandTool } from "./command-call.ts";
 import { expandHome } from "./floor.ts";
 import { baseForms, isWithin, kernelPath } from "./paths.ts";
 

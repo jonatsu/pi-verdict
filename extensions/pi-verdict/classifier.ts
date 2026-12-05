@@ -1,6 +1,6 @@
 import { USER_RULES_HEADER } from "../jev-adapter.ts";
-import { resolveCommandCwd, type SessionDir } from "./access.ts";
 import { toolCallLine, transcriptSafe } from "./action-line.ts";
+import { resolveCommandCwd, type SessionDir } from "./command-call.ts";
 import type { CompletionFn } from "./completion.ts";
 import { callModelOnce, type ModelChoice, type PipelineHost, type ThinkingLevel } from "./model-call.ts";
 import { PROTECTED_PATH_MARKER, type RedactorFn } from "./redaction.ts";
