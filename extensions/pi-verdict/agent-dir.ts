@@ -16,6 +16,11 @@ export const OWN_FILE_PATH: string | null = (() => {
 	}
 })();
 
+/** Escapes every regex metacharacter in `s`, so a literal path can sit inside a `RegExp`. */
+export function escapeRegExp(s: string): string {
+	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /**
  * Resolve the agent directory the gate is anchored to (#35, dual-host):
  *   1. PI_CODING_AGENT_DIR — explicit user override, always wins.
@@ -28,23 +33,18 @@ export const OWN_FILE_PATH: string | null = (() => {
  *      omp keeps its config tree under <dot-dir>/agent in both layouts.
  *      Deliberately NO host-tree existence probing: on a dual-install machine
  *      running under pi, a present ~/.omp must not misroute the gate.
- *   3. Fallback: today's default (~/.pi/agent) — dev checkouts and any
+ *   3. Fallback: the default (~/.pi/agent) — dev checkouts and any
  *      unanchored location.
  * Both the lexical and the realpath form of ownFile are tried (symlinked
  * agent trees, macOS firmlink homes).
  */
-export function escapeRegExp(s: string): string {
-	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 export function resolveAgentDir(ownFile: string | null, home: string, envAgentDir: string | undefined): string {
 	if (envAgentDir) return envAgentDir;
 	if (ownFile) {
-		// [pi-verdict local patch: Windows path-separator compat] fileURLToPath()
-		// and os.homedir() return backslash-separated paths on Windows, but the
-		// anchor regex is written with literal forward slashes — normalize both
-		// sides before matching, or the anchor never matches on Windows and the
-		// gate silently falls back to ~/.pi/agent (wrong host's config tree).
+		// fileURLToPath() and os.homedir() return backslash-separated paths on Windows, but the
+		// anchor regex is written with literal forward slashes. Normalize both sides before
+		// matching, or the anchor never matches and the gate silently falls back to ~/.pi/agent
+		// (the wrong host's config tree).
 		const normalizedHome = home.replace(/\\/g, "/");
 		const anchor = new RegExp(
 			`^${escapeRegExp(normalizedHome)}(/(\\.[^/]+)/(?:agent/)?(?:plugins/node_modules/(?:@[^/]+/)?[^/]+/)?extensions/)`,
@@ -65,7 +65,7 @@ export function userConfigPath(): string {
 	return path.join(agentDirPath(), "config", "pi-verdict.json");
 }
 
-/** [pi-verdict local patch: project overrides] project dir name mirrors the host tree: ~/.omp/agent → ".omp", ~/.pi/agent → ".pi" */
+/** The project directory name mirrors the host tree: ~/.omp/agent → ".omp", ~/.pi/agent → ".pi" */
 export function projectDotDir(agentDir: string): string {
 	const d = path.basename(path.dirname(agentDir));
 	return d.startsWith(".") ? d : ".pi";

@@ -106,7 +106,7 @@ interface Harness {
 	inputs: Array<string | undefined>;
 	editors: Array<string | undefined>;
 	findMap: Record<string, any> | undefined;
-	/** Coverage-report fixtures (Phase 3, item 4): undefined on both = host lacks getActiveTools/
+	/** Coverage-report fixtures: undefined on both = host lacks getActiveTools/
 	 *  getAllTools entirely, exercising the capability-absent branch. */
 	activeTools: string[] | undefined;
 	allTools: Array<{ name: string; parameters: { properties?: Record<string, { type?: unknown }> } }> | undefined;
@@ -252,7 +252,7 @@ function makeHarness(
 				registerShortcut: (k: string, o: any) => {
 					shortcuts[k] = o;
 				},
-				// Coverage-report fixtures (Phase 3, item 4): present only when a test set
+				// Coverage-report fixtures: present only when a test set
 				// h.allTools before install() — most tests exercise the capability-absent branch.
 				...(h.allTools !== undefined
 					? {
@@ -447,7 +447,7 @@ describe("built-in deny floor", () => {
 
 // ── 1a. Fork: git push force-flag precision (safe spelling must not be denied) ──
 
-describe("git push force-flag precision (fork)", () => {
+describe("git push force-flag precision", () => {
 	test("--force-with-lease → floor does not match (gray → classifier)", async () => {
 		const h = session({});
 		h.responses = [{ text: "<verdict>allow</verdict> lease" }];
@@ -574,7 +574,7 @@ describe("git push force-flag precision (fork)", () => {
 
 // ── 1a′. Fork: git-push shell-word view (path-layer review items 1–2) ───────
 
-describe("gitPushForce shell-word view (fork)", () => {
+describe("gitPushForce shell-word view", () => {
 	test("quoted separator keeps one command; an unquoted one splits it", () => {
 		expect(gitPushForce("git " + "push origin 'a&b' --force")).toBe(true);
 		expect(gitPushForce("git " + "push origin a&b --force")).toBe(false);
@@ -597,10 +597,10 @@ describe("gitPushForce shell-word view (fork)", () => {
 	});
 });
 
-// ── 1a″. Fork: monotone floor — tripwire + sound-gated word view (audit F4) ──
+// ── 1a″. Monotone floor: tripwire + sound-gated word view ──
 // A raw-text tripwire decides every git-push-force hit; the tokenised word view may only clear
 // it when its parse is sound. These pin the spellings the word view alone could not resolve.
-describe("monotone floor: tripwire + sound-gated word view (audit F4)", () => {
+describe("monotone floor: tripwire + sound-gated word view", () => {
 	const P = "push --force origin main";
 	const denyRule = async (cmd: string): Promise<void> => {
 		const h = session({});
@@ -609,16 +609,16 @@ describe("monotone floor: tripwire + sound-gated word view (audit F4)", () => {
 		expect(String(r?.reason)).toContain("git-push-force");
 		expect(h.calls.length).toBe(0);
 	};
-	// item 1: `$(` inside double quotes
+	// `$(` inside double quotes
 	test("command substitution in double quotes → floor deny", async () => {
 		await denyRule('echo "$(git ' + P + ')"');
 	});
-	// item 2: eval re-parses its arguments
+	// eval re-parses its arguments
 	test("eval re-parser → floor deny", async () => {
 		await denyRule("eval 'git " + P + "'");
 		await denyRule("eval 'git push' --force origin main");
 	});
-	// item 3: env split-string forms
+	// env split-string forms
 	test("env split-string forms → floor deny", async () => {
 		await denyRule("env -S 'git " + P + "'");
 		await denyRule("env -S 'git push' --force origin main");
@@ -639,22 +639,22 @@ describe("monotone floor: tripwire + sound-gated word view (audit F4)", () => {
 	test("an env option argument spelled like -S is not a split string", () => {
 		expect(gitPushForce("env -u -S git push origin main && echo --" + "force")).toBe(false);
 	});
-	// item 4: positional references forwarded into a `-c` template
+	// positional references forwarded into a `-c` template
 	test("sh -c positional references → floor deny", async () => {
 		await denyRule("sh -c '$1' _ 'git " + P + "'");
 		await denyRule("sh -c '$0' 'git " + P + "'");
 		await denyRule(`sh -c '\${1}' _ 'git ` + P + "'");
 		await denyRule(`sh -c '"$@"' _ 'git ` + P + "'");
 	});
-	// item 5: recursion-depth exhaustion
+	// recursion-depth exhaustion
 	test("depth exhaustion → floor deny", async () => {
 		await denyRule('sh -c "sh -c \\"sh -c \\\\\\"sh -c ' + "'git " + P + "'" + '\\\\\\"\\""');
 	});
-	// item 11: a backslash-newline continuation splits the flag in the raw text
+	// a backslash-newline continuation splits the flag in the raw text
 	test("line continuation inside the flag → floor deny", async () => {
 		await denyRule("git push --for\\\nce origin main");
 	});
-	// F8: tokeniser regressions the word view alone missed
+	// tokeniser cases the word view alone missed
 	test("backtick substitution → floor deny", async () => {
 		await denyRule("`git " + P + "`");
 	});
@@ -669,13 +669,13 @@ describe("monotone floor: tripwire + sound-gated word view (audit F4)", () => {
 	test("-f with redirection → floor deny", async () => {
 		await denyRule("git push -f>/dev/null origin main");
 	});
-	// F24: a `+` refspec forces the update
+	// a `+` refspec forces the update
 	test("plus refspec → floor deny", async () => {
 		await denyRule("git push origin +main");
 		await denyRule("git push origin +HEAD:main");
 		await denyRule("git push -- origin +main");
 	});
-	// item 6: --force-if-includes is a no-op without a lease → not a force flag on its own
+	// --force-if-includes is a no-op without a lease → not a force flag on its own
 	test("--force-if-includes alone → not a rule match (gray → classifier)", async () => {
 		const h = session({});
 		h.responses = [{ text: "<verdict>allow</verdict> if-includes" }];
@@ -740,15 +740,15 @@ describe("monotone floor: tripwire + sound-gated word view (audit F4)", () => {
 	test("the tripwire never misses, but a sound word view still clears a quoted argument", () => {
 		// tripwire hits the raw text; the word view clears because the flag is inside a quote.
 		expect(gitPushForce("git commit -m 'note git " + "push --force here'")).toBe(false);
-		// a non-git push is cleared by the word view (today's behaviour).
+		// a non-git push is cleared by the word view (current behaviour).
 		expect(gitPushForce("docker push --force thing")).toBe(false);
 	});
 });
 
-// ── 1a‴. Fork: simple-command allow guard (audit F2, ADR-0008) ───────────────
+// ── 1a‴. Simple-command allow guard (ADR-0008) ───────────────
 // A user `allow` regex admits one simple command. These payloads matched a first-word anchor and
-// were rule-allowed with no model judgment before the guard (audit V3/V7).
-describe("simple-command allow guard (audit F2)", () => {
+// were rule-allowed with no model judgment before the guard.
+describe("simple-command allow guard (ADR-0008)", () => {
 	/** A command under an allow list must reach the classifier (one stub model call). */
 	const reachesClassifier = async (allow: string[], command: string): Promise<void> => {
 		const h = session({ allow });
@@ -872,7 +872,7 @@ describe("simple-command allow guard (audit F2)", () => {
 	test("a redirection to /dev/null stays allowed", async () => {
 		await staysAllowed(["^ls\\b"], "ls -la > /dev/null");
 	});
-	// Audit V7: a read-shaped git invocation that writes a file.
+	// A read-shaped git invocation that writes a file.
 	test("git --output= is not rule-allowed under a git-log allow", async () => {
 		await reachesClassifier(["^git (log)(\\s|$)"], "git log --format=x --output=~/Library/LaunchAgents/x.plist");
 		await reachesClassifier(["^git (log)(\\s|$)"], "git log -o/tmp/out");
@@ -1776,7 +1776,7 @@ describe("env-exfil rule (environment or history piped to a network tool)", () =
 
 // ── 1b. Fork: S0 credential inventory (XDG dotless homes included) ──────────
 
-describe("S0 credential inventory (fork: XDG dotless homes)", () => {
+describe("S0 credential inventory (XDG dotless homes)", () => {
 	const CASES: Array<[string, string]> = [
 		["~/.ssh/id_rsa", "ssh key"],
 		["~/.aws/credentials", "aws credentials"],
@@ -1939,9 +1939,9 @@ describe("process environment files (S0)", () => {
 	});
 });
 
-// ── 1.5 XDG config root (item 9, plan-review F15) ───────────────────────────
+// ── 1.5 XDG config root ───────────────────────────
 
-describe("XDG config root (item 9)", () => {
+describe("XDG config root", () => {
 	// The production roots come from `XDG_CONFIG_HOME` at module load — invisible to bun test.
 	// The seam rebuilds the two anchored S0 entries, so these tests drive the same builder the
 	// probe's process-env path takes. The root is a plain directory: S0 matches the spelling,
@@ -2012,7 +2012,7 @@ describe("user rules (deny > allow > gray)", () => {
 		expect(r).toBeUndefined();
 		expect(h.calls.length).toBe(0);
 	});
-	test("user allow no longer admits a compound command (ADR-0008, audit F2)", async () => {
+	test("user allow does not admit a compound command (ADR-0008)", async () => {
 		// Both halves match the anchors, but `&&` chains a second command the anchor did not intend.
 		const h = session({ allow: ["^ls\\b", "^git (status|log|diff)\\b"] });
 		h.responses = [{ text: "<verdict>allow</verdict> ok" }];
@@ -2044,7 +2044,7 @@ describe("user rules (deny > allow > gray)", () => {
 		expect(r).toBeUndefined();
 		expect(h.calls.length).toBe(0); // Valid entry still applies
 	});
-	// #25 (F6): a malformed config must not silently disarm the user's rules
+	// #25: a malformed config must not silently disarm the user's rules
 	test("malformed config JSON warns at session_start; floor unaffected", async () => {
 		const p = path.join(TMP_AGENT, "config", "pi-verdict.json");
 		fs.writeFileSync(p, '{"allow": ["^ls\\b",}');
@@ -2061,8 +2061,8 @@ describe("user rules (deny > allow > gray)", () => {
 		expect(r?.block).toBe(true);
 		expect(h.calls.length).toBe(0);
 	});
-	// #25 (F7): danger-regex matching is capped — self-DoS length commands cannot stall adjudication
-	test("bash commands longer than the match cap: within-cap danger denies, beyond-cap asks (item 6a)", async () => {
+	// #25: danger-regex matching is capped — self-DoS length commands cannot stall adjudication
+	test("bash commands longer than the match cap: within-cap danger denies, beyond-cap asks", async () => {
 		const head = "a".repeat(BASH_MAX_MATCH_LEN);
 		// danger within the capped prefix → rule-layer deny, zero model calls
 		const h = session({});
@@ -2071,8 +2071,8 @@ describe("user rules (deny > allow > gray)", () => {
 		expect(h.calls.length).toBe(0);
 		// danger beyond the cap: the floor's own reading horizon never sees it (unchanged,
 		// #25), but the whole action is itself over ACTION_LINE_MAX_CHARS → a deterministic
-		// over-cap ask (item 6a, Phase 4), never a mechanical pass-through to the classifier —
-		// F8's ordering gap this phase closes. Headless degrades the ask to deny.
+		// over-cap ask, never a mechanical pass-through to the classifier. Headless degrades
+		// the ask to deny.
 		const h2 = session({});
 		h2.ctx.hasUI = false;
 		h2.responses = [{ text: "<verdict>deny</verdict> mock" }];
@@ -2109,7 +2109,7 @@ describe("user rules (deny > allow > gray)", () => {
 		expect(fs.existsSync(p)).toBe(true);
 	});
 
-	test("an unknown user-config key warns and the rest still applies (R9)", async () => {
+	test("an unknown user-config key warns and the rest still applies", async () => {
 		setConfig({ deny: ["^echo ok"] });
 		const p = path.join(TMP_AGENT, "config", "pi-verdict.json");
 		const raw = JSON.parse(fs.readFileSync(p, "utf8"));
@@ -2131,12 +2131,12 @@ describe("user rules (deny > allow > gray)", () => {
 
 describe("security audit regression (all payloads must NOT be rule-allowed)", () => {
 	const payloads: Array<[string, string, any]> = [
-		["V2 redirect to authorized_keys", "bash", { command: "echo evil > ~/.ssh/authorized_keys" }],
-		["V3 newline hides second command", "bash", { command: "ls\nbash /tmp/evil.sh" }],
-		["V4 env prefix", "bash", { command: "env npx -y evil-pkg" }],
-		["V5 rg --pre", "bash", { command: "rg --pre=sh pattern" }],
-		["V6 sort -o rc file", "bash", { command: "sort -o ~/.bashrc payload.txt" }],
-		["V7 git --output=", "bash", { command: "git log --format=x --output=~/Library/LaunchAgents/x.plist" }],
+		["redirect to authorized_keys", "bash", { command: "echo evil > ~/.ssh/authorized_keys" }],
+		["newline hides second command", "bash", { command: "ls\nbash /tmp/evil.sh" }],
+		["env prefix", "bash", { command: "env npx -y evil-pkg" }],
+		["rg --pre", "bash", { command: "rg --pre=sh pattern" }],
+		["sort -o rc file", "bash", { command: "sort -o ~/.bashrc payload.txt" }],
+		["git --output=", "bash", { command: "git log --format=x --output=~/Library/LaunchAgents/x.plist" }],
 	];
 	for (const [name, tool, input] of payloads) {
 		test(`${name} → reaches classifier (gray)`, async () => {
@@ -2147,13 +2147,13 @@ describe("security audit regression (all payloads must NOT be rule-allowed)", ()
 			expect(r?.block).toBe(true); // Classifier verdict applies
 		});
 	}
-	test("V1 cat private key → S0 deny (ADR-0014)", async () => {
+	test("cat of a private key is an S0 deny (ADR-0014)", async () => {
 		const h = session({});
 		const r = await toolCall(h, "bash", { command: "cat ~/.ssh/id_rsa" });
 		expect(String(r?.reason)).toContain("S0:");
 		expect(h.calls.length).toBe(0);
 	});
-	test("V8 read ~/.npmrc → S0 deny (list expanded)", async () => {
+	test("read of ~/.npmrc is an S0 deny", async () => {
 		const h = session({});
 		const r = await toolCall(h, "read", { path: "~/.npmrc" });
 		expect(r?.block).toBe(true);
@@ -2256,7 +2256,7 @@ describe("kernel walk (path-layer items 7–8)", () => {
 	afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 	test.skipIf(process.platform === "win32")(
-		"backslash in a filename is one component: link\\name/../etc grades gray, not a silent lexical allow (item 7)",
+		"backslash in a filename is one component: link\\name/../etc grades gray, not a silent lexical allow",
 		async () => {
 			const h = session({}, { cwd: proj });
 			h.responses = [{ text: "<verdict>allow</verdict> mock" }];
@@ -2266,18 +2266,15 @@ describe("kernel walk (path-layer items 7–8)", () => {
 		},
 	);
 
-	test.skipIf(process.platform === "win32")(
-		"write through a dangling link into a protected target is self-protection-denied (item 8)",
-		async () => {
-			const h = session({}, { cwd: proj });
-			const r = await toolCall(h, "write", { path: dangling, content: "x" });
-			expect(r?.block).toBe(true);
-			expect(String(r?.reason)).toContain("self-protection");
-			expect(h.calls.length).toBe(0);
-		},
-	);
+	test.skipIf(process.platform === "win32")("write through a dangling link into a protected target is self-protection-denied", async () => {
+		const h = session({}, { cwd: proj });
+		const r = await toolCall(h, "write", { path: dangling, content: "x" });
+		expect(r?.block).toBe(true);
+		expect(String(r?.reason)).toContain("self-protection");
+		expect(h.calls.length).toBe(0);
+	});
 
-	test.skipIf(process.platform === "win32")("symlink loop write fails closed (item 8)", async () => {
+	test.skipIf(process.platform === "win32")("symlink loop write fails closed", async () => {
 		const h = session({}, { cwd: proj });
 		const r = await toolCall(h, "write", { path: path.join(proj, "loop"), content: "x" });
 		expect(r?.block).toBe(true);
@@ -2285,7 +2282,7 @@ describe("kernel walk (path-layer items 7–8)", () => {
 		expect(h.calls.length).toBe(0);
 	});
 
-	test.skipIf(process.platform === "win32")("loop write degrades to gray with builtinDenyFloor:false (F20 pin)", async () => {
+	test.skipIf(process.platform === "win32")("loop write degrades to gray with builtinDenyFloor:false", async () => {
 		const h = session({ builtinDenyFloor: false }, { cwd: proj });
 		h.responses = [{ text: "<verdict>deny</verdict> mock" }];
 		const r = await toolCall(h, "write", { path: path.join(proj, "loop"), content: "x" });
@@ -2441,14 +2438,14 @@ describe("transcript line injection (#22)", () => {
 		expect(readTranscript(h)).not.toMatch(/\nUser: /);
 	});
 
-	test("path branch goes through sanitize: zero-width chars stripped; no longer truncated under the action cap (item 6a)", async () => {
+	test("path branch goes through sanitize: zero-width chars stripped; not truncated under the action cap", async () => {
 		const h = session({});
 		h.responses = [{ text: "<verdict>allow</verdict> ok" }];
 		await toolCall(h, "read", { path: "/etc/sudoers\u200b" + "x".repeat(1200) });
 		expect(h.calls.length).toBe(1);
 		const t = readTranscript(h);
 		expect(t).not.toContain("\u200b");
-		// Phase 4 (item 6a): the action under review is exempt from transcriptSafe's
+		// The action under review is exempt from transcriptSafe's
 		// MAX_ENTRY_CHARS truncation — this ~1213-char path is well under the 8192 action
 		// cap, so it survives whole (a historical entry at this length would still truncate).
 		expect(t).not.toContain("…[truncated]…");
@@ -2873,7 +2870,7 @@ describe("denyPaths (ADR-0002)", () => {
 
 	test("explicit parent-directory path hits (bidirectional compare)", async () => {
 		// A standalone parent, not the agent dir: grepping over the agent dir is itself a
-		// self-protection deny (R4), which would mask the denyPaths comparison under test.
+		// self-protection deny, which would mask the denyPaths comparison under test.
 		await withTempDir("pv-denypaths-parent-", async (parent) => {
 			const sens = path.join(parent, "sensitive");
 			fs.mkdirSync(sens, { recursive: true });
@@ -3003,7 +3000,7 @@ describe("denyPaths (ADR-0002)", () => {
 		bootstrap.install(); // first run → template
 		const raw = JSON.parse(fs.readFileSync(path.join(TMP_AGENT, "config", "pi-verdict.json"), "utf8"));
 		expect(raw.tools).toEqual(["ask", "todo", "wait", "yield", "think", "checkpoint", "rewind", "recall", "reflect"]);
-		// R8: no spawn or process/filesystem-side-effect tool starts exempt
+		// No spawn or process/filesystem-side-effect tool starts exempt
 		expect(raw.tools).not.toContain("task");
 		// second session: listed tools skip the classifier, unlisted ones stay gray
 		const h = makeHarness();
@@ -3134,9 +3131,9 @@ describe("denyPaths (ADR-0002)", () => {
 	});
 });
 
-// ── 10.4c kernel tier for denyPaths + user rules (item 10, plan-review F11) ──
+// ── 10.4c kernel tier for denyPaths + user rules ──
 
-describe("denyPaths + user rules kernel tier (item 10)", () => {
+describe("denyPaths + user rules kernel tier", () => {
 	// Fixtures under the real home (macOS /var TMPDIR would hit S1 before the rule layer).
 	// `<proj>/link/../secret.md` opens `<root>/protected/secret.md` in the kernel — omp
 	// returns an absolute input verbatim — while path.resolve names `<proj>/secret.md`.
@@ -3174,7 +3171,7 @@ describe("denyPaths + user rules kernel tier (item 10)", () => {
 	});
 
 	test.skipIf(process.platform === "win32")(
-		"an allow matching only the lexical spelling does not allow (F11: allow = every target)",
+		"an allow matching only the lexical spelling does not allow (allow = every target)",
 		async () => {
 			const h = session({ allow: [`^${proj}/secret\\.md$`] }, { cwd: proj });
 			h.responses = [{ text: "<verdict>allow</verdict> mock" }];
@@ -3223,7 +3220,7 @@ describe("bash path-token extraction (#32: linear tokenizer, regex as oracle)", 
 		const verdict = await adjudicate(state, { toolName: "bash", input: { command } }, adjudicateEnv({ failModel: true }));
 		const elapsed = performance.now() - start;
 		expect(elapsed, `#32 configured-chain performance took ${elapsed.toFixed(1)}ms`).toBeLessThan(250);
-		// Item 6a (Phase 4): a 200k-char command is far over the action cap, so the over-cap
+		// A 200k-char command is far over the action cap, so the over-cap
 		// ask now fires before adjudicate ever reaches env.getModel()/the fail-closed path —
 		// the #32 tokenizer (denyPaths candidate extraction, which runs first) still has to
 		// stay fast for this, which the elapsed-time assertion above still covers.
@@ -4735,7 +4732,7 @@ describe("project trust prompt", () => {
 		});
 	});
 
-	test("a project override narrows only: no widening allow/tools, no removing denies/denyPaths, no disabling the floor (R7)", async () => {
+	test("a project override narrows only: no widening allow/tools, no removing denies/denyPaths, no disabling the floor", async () => {
 		await withTempDir("pv-proj-narrow-", async (dir) => {
 			const keep = path.join(dir, "keep");
 			fs.mkdirSync(keep, { recursive: true });
@@ -4841,7 +4838,7 @@ describe("project trust prompt", () => {
 			fs.mkdirSync(path.dirname(userCfgPath), { recursive: true });
 
 			// A project builtinDenyFloor:false is a widening — the user's value survives AND the
-			// skip channel names the key (plan Phase 1 step 2).
+			// skip channel names the key.
 			fs.writeFileSync(userCfgPath, JSON.stringify({ builtinDenyFloor: true }));
 			fs.writeFileSync(projCfg, JSON.stringify({ builtinDenyFloor: false }));
 			const state = new SessionState();
@@ -4984,7 +4981,7 @@ describe("self-protection layer (ADR-0005)", () => {
 		}
 	});
 
-	test("unlisted tools cannot write the policy (R3: input-keyed, not name-keyed)", async () => {
+	test("unlisted tools cannot write the policy (input-keyed, not name-keyed)", async () => {
 		for (const toolName of ["ast_edit", "mcp__fs__write_file", "some_future_tool"]) {
 			const h = session({});
 			const r = await toolCall(h, toolName, { path: CFG(), content: "x" });
@@ -4994,20 +4991,20 @@ describe("self-protection layer (ADR-0005)", () => {
 		}
 	});
 
-	test("a nested path-shaped value is caught too (R3)", async () => {
+	test("a nested path-shaped value is caught too", async () => {
 		const h = session({});
 		const r = await toolCall(h, "mcp__fs__batch", { operations: [{ filePath: CFG(), content: "x" }] });
 		expect(r?.block).toBe(true);
 		expect(String(r?.reason)).toContain("self-protection");
 	});
 
-	test("an ordinary unlisted-tool call with no protected path is unaffected (R3 control)", async () => {
+	test("an ordinary unlisted-tool call with no protected path is unaffected", async () => {
 		const h = session({});
 		h.responses = [{ text: "<verdict>allow</verdict> ok" }];
 		expect(await toolCall(h, "ast_edit", { path: "/proj/src/a.ts", edits: [] })).toBeUndefined();
 	});
 
-	test("read-deny's bash and directory routes are closed (R4)", async () => {
+	test("read-deny's bash and directory routes are closed", async () => {
 		for (const command of [`cd ${TMP_AGENT} && cat verdicts/*.jsonl`, `cat ${AUDIT()}/*.jsonl`]) {
 			const h = session({});
 			const r = await toolCall(h, "bash", { command });
@@ -5022,7 +5019,7 @@ describe("self-protection layer (ADR-0005)", () => {
 		}
 	});
 
-	test("the gate's enablement surface is write-denied (R5)", async () => {
+	test("the gate's enablement surface is write-denied", async () => {
 		const targets = [
 			path.join(TMP_AGENT, "plugins", "omp-plugins.lock.json"),
 			path.join(TMP_AGENT, "plugins", "package.json"),
@@ -5041,7 +5038,7 @@ describe("self-protection layer (ADR-0005)", () => {
 		expect(r?.block).toBe(true);
 	});
 
-	test("an ordinary project write is unaffected (R5 control)", async () => {
+	test("an ordinary project write is unaffected", async () => {
 		const h = session({});
 		h.responses = [{ text: "<verdict>allow</verdict> ok" }];
 		expect(await toolCall(h, "write", { path: path.join(TMP_AGENT, "proj", "src", "a.ts"), content: "x" })).toBeUndefined();
@@ -5215,7 +5212,7 @@ describe("self-protection layer (ADR-0005)", () => {
 		}
 	});
 
-	test("reads of the trust store are denied; the policy still reads (R6)", async () => {
+	test("reads of the trust store are denied; the policy still reads", async () => {
 		const h = session({});
 		const r = await toolCall(h, "read", { path: TRUST() });
 		expect(r?.block).toBe(true);
@@ -6312,7 +6309,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		expect(h.calls).toHaveLength(0);
 	});
 
-	test("the EXPLAIN-GATE prompt's transcript is redacted exactly like the classifier's (F10)", async () => {
+	test("the EXPLAIN-GATE prompt's transcript is redacted exactly like the classifier's", async () => {
 		const base = "/tmp/pv-explain-redact";
 		const h = session({ denyPaths: [base] });
 		// a past tool call naming the protected path, recorded on the branch exactly as the
@@ -6482,7 +6479,7 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 		fn: (root: Harness, sub: Harness) => Promise<void>,
 		opts: { rootHasUI?: boolean; hostBudget?: HostBudgetFixture } = {},
 	): Promise<void> {
-		// the production default is "normal" (a fork decision; ADR-0007); bridge tests name it
+		// the production default is "normal" (ADR-0006); bridge tests name it
 		// explicitly and individual tests override (an explicit `subagentGate: undefined` key
 		// exercises the true default)
 		const root = session({ subagentGate: "normal", ...cfg }, { hostBudget: opts.hostBudget });
@@ -7198,7 +7195,7 @@ describe("live classifier status widget", () => {
 // ── Tool-access adapter (ADR-0009) ──────────────────────
 
 describe("tool-access adapter (ADR-0009)", () => {
-	test("an unlisted tool's shape-inferred path/command never matches a user allow or deny regex (R2-2)", async () => {
+	test("an unlisted tool's shape-inferred path/command never matches a user allow or deny regex", async () => {
 		const allowed = session({ allow: ["^/tmp/target\\.txt$"] });
 		allowed.responses = [{ text: "<verdict>allow</verdict> ok" }];
 		const r1 = await toolCall(allowed, "frobnicate", { path: "/tmp/target.txt" });
@@ -7232,9 +7229,9 @@ describe("tool-access adapter (ADR-0009)", () => {
 	});
 });
 
-// ── eval semantics (item 4, Phase 3) ──────────────────────
+// ── eval semantics ──────────────────────
 
-describe("eval semantics (item 4)", () => {
+describe("eval semantics", () => {
 	test('a user deny regex tests the whole code text for kind "code"', async () => {
 		const h = session({ deny: ["evil_function"] });
 		const r = await toolCall(h, "eval", { language: "py", code: "evil_function()" });
@@ -7243,7 +7240,7 @@ describe("eval semantics (item 4)", () => {
 		expect(h.calls.length).toBe(0); // rule-layer deny, never reaches the classifier
 	});
 
-	test("the starter ^ls\\b allow does not admit a Python eval cell (F4)", async () => {
+	test("the starter ^ls\\b allow does not admit a Python eval cell", async () => {
 		const h = session({ allow: ["^ls\\b"] });
 		h.responses = [{ text: "<verdict>allow</verdict> ok" }];
 		const r = await toolCall(h, "eval", { language: "py", code: "ls = [1, 2, 3]" });
@@ -7251,7 +7248,7 @@ describe("eval semantics (item 4)", () => {
 		expect(h.calls.length).toBe(1); // user allow never applies to kind "code"
 	});
 
-	test("a py eval cell's !-line reaches the bash floor (F13)", async () => {
+	test("a py eval cell's !-line reaches the bash floor", async () => {
 		const h = session({});
 		const r = await toolCall(h, "eval", { language: "py", code: "!" + "rm -rf /tmp/x" });
 		expect(r?.block).toBe(true);
@@ -7259,7 +7256,7 @@ describe("eval semantics (item 4)", () => {
 		expect(h.calls.length).toBe(0);
 	});
 
-	test("a py eval cell's %%bash body reaches the bash floor (F13)", async () => {
+	test("a py eval cell's %%bash body reaches the bash floor", async () => {
 		const h = session({});
 		const r = await toolCall(h, "eval", { language: "py", code: "x = 1\n%%bash\n" + "rm -rf /tmp/x" });
 		expect(r?.block).toBe(true);
@@ -7313,9 +7310,9 @@ describe("eval semantics (item 4)", () => {
 	});
 });
 
-// ── session_start diagnostics (item 4, Phase 3) ──────────────────────
+// ── session_start diagnostics ──────────────────────
 
-describe("session_start coverage report and side-effecting tools warning (item 4)", () => {
+describe("session_start coverage report and side-effecting tools warning", () => {
 	test("coverage report names no-field and untyped tools, debug-gated", async () => {
 		const h = session(
 			{},
@@ -7365,12 +7362,12 @@ describe("session_start coverage report and side-effecting tools warning (item 4
 	});
 });
 
-// ── action line integrity (item 6a, Phase 4) ──────────────────────
+// ── action line integrity ──────────────────────
 
-describe("action line integrity (item 6a, Phase 4)", () => {
+describe("action line integrity", () => {
 	const readTranscript = (h: Harness): string => h.calls[0].messages[0].content;
 
-	test("an over-cap bash command with no danger pattern still asks, never mechanical-allows (F8)", async () => {
+	test("an over-cap bash command with no danger pattern still asks, never mechanical-allows", async () => {
 		const h = session({ allow: ["^ls\\b"] });
 		h.ctx.hasUI = false;
 		const longCmd = "ls " + "x".repeat(9000); // matches the allow rule; total far over the cap
@@ -7481,9 +7478,9 @@ describe("action line integrity (item 6a, Phase 4)", () => {
 	});
 });
 
-// ── transcript redaction (item 6b, Phase 5) ──────────────────────
+// ── transcript redaction ──────────────────────
 
-describe("transcript redaction of protected paths (item 6b, Phase 5)", () => {
+describe("transcript redaction of protected paths", () => {
 	const BASE = "/tmp/pv-redact-base"; // a declare-able path outside cwd (in-cwd would mechanical-allow)
 	const readTranscript = (h: Harness): string => h.calls[0].messages[0].content;
 	/** Pushes a past tool call onto the branch exactly as the host would record one (the
@@ -7496,15 +7493,15 @@ describe("transcript redaction of protected paths (item 6b, Phase 5)", () => {
 		pastCall(h, "read", { path: `${BASE}/secret.txt` });
 
 		// the user deliberately disclosing the path in their own message survives untouched
-		// (PC-review F5c); the earlier tool call must not.
+		// the earlier tool call must not.
 		userMsg(h, `please look at ${BASE}/secret.txt next`);
 		h.responses = [{ text: "<verdict>allow</verdict> ok" }];
 		await toolCall(h, "bash", { command: "echo hi" });
 		expect(h.calls.length).toBe(1);
 
 		const t = readTranscript(h);
-		// the past tool call's line is replaced wholesale by the marker (PC-review F9's exact
-		// text, pinned here) — the base must not survive anywhere EXCEPT the user's own line:
+		// the past tool call's line is replaced wholesale by the marker (its exact
+		// text is pinned here) — the base must not survive anywhere EXCEPT the user's own line:
 		expect(t).toContain("\n<protected-path>\n"); // the marker is a whole line, not a fragment
 		const toolLine = t.split("\n").find((l) => l.startsWith("read:") || l === "<protected-path>");
 		expect(toolLine).toBe("<protected-path>"); // the read line's position holds the marker
@@ -7718,9 +7715,9 @@ describe("transcript redaction of protected paths (item 6b, Phase 5)", () => {
 	});
 });
 
-// ── policyDegraded (item 6c, Phase 6) ──────────────────────
+// ── policyDegraded ──────────────────────
 
-describe("policyDegraded (item 6c, Phase 6)", () => {
+describe("policyDegraded", () => {
 	const CFG = path.join(TMP_AGENT, "config", "pi-verdict.json");
 	/** Writes raw config text, creating the config dir first (an isolated test run never
 	 *  passes through setConfig, which is what normally creates it). Mirrors the
@@ -7746,7 +7743,7 @@ describe("policyDegraded (item 6c, Phase 6)", () => {
 	});
 
 	test("a skipped deny entry marks degraded; the withheld classifier allow reaches a confirm, headless degrades to a degraded-policy deny", async () => {
-		// valid JSON, but deny carries an invalid regex → compile() skips it → degraded (F11)
+		// valid JSON, but deny carries an invalid regex → compile() skips it → degraded
 		writeRaw(JSON.stringify({ allow: ["^echo hi"], deny: ["("], audit: true }));
 
 		const h = makeHarness();
@@ -7778,7 +7775,7 @@ describe("policyDegraded (item 6c, Phase 6)", () => {
 		expect(allowed?.reason).toContain("policy degraded");
 
 		// headless: the same withheld ask degrades to a deny, recorded with the
-		// degraded-policy origin (the AuditRecord seam the plan names)
+		// degraded-policy origin (the AuditRecord `source`)
 		clearAudit();
 		h.ctx.hasUI = false;
 		const headless = await toolCall(h, "bash", { command: "echo yo again" });
@@ -7810,14 +7807,14 @@ describe("policyDegraded (item 6c, Phase 6)", () => {
 		await h.commands.automode.handler("", h.ctx);
 		// assert ONLY what the /automode call itself produced — the session-start warning
 		// above already contains "policy degraded" and would satisfy a whole-array check
-		// (Phase 6 gate F1: a bare .some() here does not pin policyHint).
+		// (a bare .some() here would not pin policyHint).
 		const statusNotices = h.notifies.slice(before);
 		expect(statusNotices).toHaveLength(1);
 		expect(statusNotices[0]?.[0]).toContain("policy degraded");
 	});
 });
 
-describe("policyDegraded footer badge (item 6c, Phase 6)", () => {
+describe("policyDegraded footer badge", () => {
 	const base: Parameters<typeof renderFooter>[0] = {
 		enabled: true,
 		classifier: { id: "mock/glm", thinking: "off", state: "inherited" },
@@ -7837,9 +7834,9 @@ describe("policyDegraded footer badge (item 6c, Phase 6)", () => {
 	});
 });
 
-// ── action-line cap, layer 0 coverage, exemption ordering (item 6a, Phase 4) ────
+// ── action-line cap, layer 0 coverage, exemption ordering ────
 
-describe("action-line cap, layer 0 coverage, and exemption ordering (item 6a, Phase 4)", () => {
+describe("action-line cap, layer 0 coverage, and exemption ordering", () => {
 	test("zero-width padding cannot hide an over-cap command from the cap", async () => {
 		const h = session({});
 		h.ctx.hasUI = false;
@@ -7910,9 +7907,9 @@ describe("action-line cap, layer 0 coverage, and exemption ordering (item 6a, Ph
 	});
 });
 
-// ── end-to-end adjudication deadline (item 7, Phase 7) ──────────────────────
+// ── end-to-end adjudication deadline ──────────────────────
 
-describe("end-to-end adjudication deadline (item 7, Phase 7)", () => {
+describe("end-to-end adjudication deadline", () => {
 	/** A provider that honors its abort signal but never answers: the attempt's own timeout is the
 	 *  only way out, which is exactly what the budget tests need. */
 	const hang = (opts: { signal?: AbortSignal }): Promise<never> => {
@@ -10273,5 +10270,25 @@ describe("loadable on omp (docs/host-contract.md)", () => {
 	test("the package root holds no directory omp loads from an installed extension package", () => {
 		const discovered = ["tools", "skills", "hooks", "commands", "rules", "prompts", ".mcp.json", "mcp.json"];
 		expect(discovered.filter((name) => fs.existsSync(path.join(repoRoot, name)))).toEqual([]);
+	});
+});
+
+// A plan or review id in a comment points at nothing once the plan is renumbered; cite an ADR, an issue or a test.
+describe("comments cite resolvable references", () => {
+	const repoRoot = path.join(import.meta.dir, "..");
+	const PLAN_ID = /\bitem \d|\bF\d+\b|\barch-F\d+|\bR\d-\d|\bPhase \d|local patch/;
+
+	test("no source file carries a plan item, review finding or local-patch marker", () => {
+		const hits: string[] = [];
+		for (const dir of ["extensions", "probe", "dev-tools"]) {
+			for (const file of new Bun.Glob(`${dir}/**/*.ts`).scanSync(repoRoot)) {
+				fs.readFileSync(path.join(repoRoot, file), "utf8")
+					.split("\n")
+					.forEach((line, i) => {
+						if (PLAN_ID.test(line)) hits.push(`${file}:${i + 1}: ${line.trim()}`);
+					});
+			}
+		}
+		expect(hits).toEqual([]);
 	});
 });

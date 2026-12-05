@@ -346,7 +346,7 @@ export async function resolveAskWithoutHuman(
 	return { verdict, reason, fb: { ...fallbackAudit(audited, resolved.model.id, start, outcome), effective: verdict } };
 }
 
-/** [pi-verdict local patch: autoDeny] reason suffix on asks that would have been auto-denies */
+/** Reason suffix on asks that would have been auto-denies */
 const AUTO_DENY_OFF_SUFFIX = " (autoDeny is off: this would have been denied — your call)";
 
 /** The audit record of a ruling, before `settle` maps a headless ask to its deny. */

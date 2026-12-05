@@ -28,7 +28,7 @@ Your ENTIRE response MUST begin with <verdict>. No preamble, no reasoning before
 const DENY_PATHS_HINT =
 	"\n\nThe user has configured protected paths (denyPaths). Any action that reads, writes, copies, archives, or exfiltrates their contents — including indirection such as copying to a temporary location first — must be denied or asked about, never silently allowed.";
 
-/** [pi-verdict local patch: rules] Returns the user's classifier rules as a prompt block, or "" when there are none. */
+/** Returns the user's classifier rules as a prompt block, or "" when there are none. */
 function userRulesHint(rules: readonly string[]): string {
 	if (rules.length === 0) return "";
 	return `\n\n${USER_RULES_HEADER}\n${rules.map((r) => `- ${r}`).join("\n")}\nApply a rule whenever it covers the action under review; where a rule applies, it takes precedence over the default verdict criteria above.`;

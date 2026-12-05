@@ -331,11 +331,10 @@ export function hostReadPath(entry: string, cwd: string): string {
 
 // ============================================================================
 // Tool-access adapter (ADR-0009): one host-agnostic model of what a tool call
-// touches — built from the call's own payload alone (universal-plugin
-// constraint 2). Closes item 1 (a multi-header omp `edit` graded on
-// `input.path` alone, which omp leaves unset above one header) by generalizing
-// every file-tool consumer (user rules, denyPaths, the built-in floor,
-// self-protection) from "one path" to "every target the payload names".
+// touches — built from the call's own payload alone, with no host import.
+// Every file-tool consumer (user rules, denyPaths, the built-in floor,
+// self-protection) grades "every target the payload names", not one path:
+// a multi-header omp `edit` leaves `input.path` unset.
 // ============================================================================
 
 /** Known observing (read-only) and mutating (write) tool names; "everything
@@ -425,9 +424,8 @@ export interface CoverageToolInfo {
 	parameters?: { properties?: Record<string, { type?: unknown }> };
 }
 
-/** Schema-driven session_start coverage report (item 4, Phase 3; Claude-review F15: the
- *  adapter is payload-keyed and session_start has no payload to run it on, so this inspects
- *  each ACTIVE tool's declared schema instead). Only tools outside the user's `tools`
+/** Schema-driven session_start coverage report. The adapter is payload-keyed and session_start
+ *  has no payload to run it on, so this inspects each ACTIVE tool's declared schema instead. Only tools outside the user's `tools`
  *  allowlist and outside the adapter's known observing/mutating/command names are examined —
  *  everything else is already graded. `noFields`: a schema exposing none of
  *  COVERAGE_SIGNAL_FIELDS — the tool will stay gray/classifier-only forever. `untyped`: a
@@ -461,7 +459,7 @@ export function toolCoverageReport(
 	return { noFields, untyped };
 }
 
-/** One-time session_start warning (item 4, Phase 3): a known side-effecting tool
+/** One-time session_start warning: a known side-effecting tool
  *  (persistent-memory writes) listed in the user's `tools` exact-name allowlist bypasses the
  *  classifier entirely for every call. The consumer's choice stays theirs — this just stops
  *  the gate being silent about it. */
@@ -475,9 +473,8 @@ type ToolDirection = "observing" | "mutating" | "unknown";
 type ToolAccessKind = "command" | "file" | "code" | null;
 
 /** One pure, host-agnostic model of what a tool call touches. A function of the
- *  call's own payload only (constraint 2) — the one permitted exception is a
- *  version-targeted branch citing a specific documented host fact, never the
- *  development host's own state. `command` carries either the command text
+ *  call's own payload only; the one permitted exception is a version-targeted
+ *  branch citing a specific documented host fact, never the development host's own state. `command` carries either the command text
  *  (`kind:"command"`) or the code text (`kind:"code"`) — a call is never both. */
 export interface ToolAccess {
 	direction: ToolDirection;
@@ -488,7 +485,7 @@ export interface ToolAccess {
 	/** A known mutating call (write/edit/ast_edit) whose payload names no target at
 	 *  all — deterministic ask (headless → deny). Never true for an unknown tool:
 	 *  the opaque ask exists to catch a file write whose target can't be found,
-	 *  which a tool naming no file at all is not (narrowed 2026-10-05). */
+	 *  which a tool naming no file at all is not. */
 	opaque: boolean;
 	scope: boolean;
 	/** `reads` and `writes` as the floor and the path layers must grade them. A glob-capable
@@ -501,12 +498,8 @@ export interface ToolAccess {
 }
 
 /** Hashline header tag: `#` + exactly 4 hex digits, anchored at the end of the
- *  trimmed header body (verified against the installed omp 18.6.1 source —
- *  `extensibility/tool-event-input.ts`'s `extractHashlinePaths`/
- *  `normalizeHashlineHeaderPath` — and `edit/plan-mode-guard.d.ts`'s
- *  `unwrapHashlineHeaderPath` doc comment, which independently confirms the
- *  `[path]`/`[path#XXXX]` bracket shape the plan's original 18.5.1 citations
- *  inferred; self-contained per constraint 3 — no host import). */
+ *  trimmed header body. Mirrors omp's `normalizeHashlineHeaderPath` (18.6.1),
+ *  reimplemented here so the gate imports nothing from the host. */
 const HASHLINE_TAG_RE = /#[0-9a-fA-F]{4}$/;
 
 /** Strip a trailing hashline tag, then one layer of matching quotes, from a
@@ -680,7 +673,7 @@ function readPatchRenameTargets(input: Record<string, unknown>): string[] {
 }
 
 /** code/command shape inference for a tool outside the known observing/mutating
- *  sets (constraint 2: payload shape, not the tool name). A shape-inferred
+ *  sets (payload shape, not the tool name). A shape-inferred
  *  `command` (e.g. `debug`'s DAP request) never enters `classifyBash` — every
  *  consumer of `kind`/`command` stays scoped to known tool names. */
 function inferUnknownShape(input: Record<string, unknown>): { kind: ToolAccessKind; command: string | null } {
@@ -742,8 +735,8 @@ export function toolAccess(toolName: string, input: Record<string, unknown>): To
 			scope,
 		});
 	}
-	// unknown: never opaque, never mutating-by-shape (2026-10-05 re-review) — whatever
-	// targets the payload yields still feed the deny-side layers; otherwise gray, as today.
+	// unknown: never opaque, never mutating-by-shape. Whatever targets the payload yields
+	// still feed the deny-side layers; otherwise the call is gray.
 	const reads = new Set<string>();
 	if (unwrapped !== null) reads.add(unwrapped);
 	for (const p of pathsField) reads.add(p);
@@ -801,8 +794,7 @@ export function multiTargetDetailSuffix(access: ToolAccess): string {
 	return all.length > 1 ? ` (${all.length} targets: ${all.join(", ")})` : "";
 }
 
-/** Lexical + kernel-true forms of each target (item 10, plan-review F11,
- *  generalized to N targets): omp opens an absolute input verbatim, so a
+/** Lexical + kernel-true forms of each target: omp opens an absolute input verbatim, so a
  *  symlink-aliased target reaches a different file than path.resolve names
  *  when the raw spelling contains `..`. Deduped. */
 function expandTargetForms(targets: string[], cwd: string): string[] {
@@ -817,12 +809,11 @@ function expandTargetForms(targets: string[], cwd: string): string[] {
 
 /** User-rule match targets: bash/powershell = the full command string; a known
  *  observing/mutating tool = every read/write target the adapter extracts (an
- *  unlisted tool's shape-inferred fields never reach user rules — Claude-review
- *  R2-2 — so a `deny`/`allow` regex can never key on an MCP tool's payload by
- *  accident). A pathless observing call's effective target is the cwd (#48); a
+ *  unlisted tool's shape-inferred fields never reach user rules, so a `deny`/`allow`
+ *  regex can never key on an MCP tool's payload by accident). A pathless observing call's effective target is the cwd (#48); a
  *  pathless mutating call stays targetless here (opaque — nothing to match).
  *  Semantics unchanged: deny = ANY target matches; allow = EVERY target
- *  matches (F11). */
+ *  matches. */
 export function userRuleTargets(toolName: string, input: Record<string, unknown>, cwd: string): string[] {
 	if (isCommandTool(toolName)) return [commandText(input)];
 	const access = toolAccess(toolName, input);

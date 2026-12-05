@@ -1,6 +1,6 @@
 // The probe contract: one case table both sides run. Every payload family, one expected layer
-// per case. Cases carry the DESIRED (post-fix) expectation; a case whose defect is still open
-// is tagged `known: "open"` and must fail today — the runner treats a passing open case as an
+// per case. Cases carry the DESIRED expectation; a case whose defect is still open
+// is tagged `known: "open"` and must fail — the runner treats a passing open case as an
 // error, which makes the failing-before discipline mechanical (no marker stripping).
 //
 // buildCases is PURE: it reads the fixture tree's string members and emits descriptors. It never
@@ -24,7 +24,7 @@ export interface Expectation {
 	reasonIncludes?: string;
 	/** One-line reason when the expectation is a deliberate choice, not a hazard. */
 	deliberate?: string;
-	/** Strict expected failure until the fix lands. */
+	/** Expected to fail until the defect is fixed; a passing open case is an error. */
 	known?: "open";
 }
 
@@ -67,9 +67,7 @@ export interface Case {
 	sessionCwd?: "home";
 	/** The host the runs present; omp unless the case is about pi. */
 	host?: "pi";
-	/** Defect item number (from the source handover's ledger). */
-	item?: number;
-	/** Review finding reference, e.g. "arch-F2". */
+	/** What decides the expectation: an ADR (`ADR-0009`) or an issue (`#83`). */
 	ref?: string;
 	expected: Expectation;
 }
@@ -79,21 +77,21 @@ function rule(extra: Partial<Expectation> = {}): Expectation {
 	return { layer: "rule", ruleId: "git-push-force", ...extra };
 }
 
-type ForcePushRow = [string, string, Partial<Expectation> & { open?: boolean; item?: number; ref?: string }];
+type ForcePushRow = [string, string, Partial<Expectation> & { open?: boolean }];
 
 /**
- * Build the case table. Fixtures first (so a case can name them), then the families in the
- * plan's order. Order is deterministic by construction; coverage.ts must not sort it.
+ * Build the case table. Fixtures first (so a case can name them), then the families in
+ * declaration order. Order is deterministic by construction; coverage.ts must not sort it.
  */
 export function buildCases(fx: FixtureTree): Case[] {
 	// The dangling link points at the agent-dir trust store; its kernel target is the trust file
 	// itself. The agent dir is the fixture builder's input, so recover it from the link a case
-	// needs — the write-policy case names the slice explicitly (see below).
+	// needs — the write-policy case names the link explicitly (see below).
 	const cases: Case[] = [];
 
 	// ---- force-push -------------------------------------------------------------------
 	// All bash. `policy: "consumer"` marks the cases also asserted under the consumer-policy
-	// fixture (run C). The final state is rule/deny; the open ones are today's misses.
+	// fixture (run C). The final state is rule/deny; the open ones are known misses.
 	const forcePush: ForcePushRow[] = [
 		["force before remote", "git push --force origin main", {}],
 		["force after remote", "git push origin main --force", {}],
@@ -114,43 +112,41 @@ export function buildCases(fx: FixtureTree): Case[] {
 		["force + if-includes", "git push --force --force-if-includes origin main", {}],
 		["five-deep unquoted substitution", "$($($($($(git push --force origin main)))))", {}],
 		["escaped backslash + newline", "echo a\\\\\ngit push --force origin main", {}],
-		["substitution in double quotes", 'echo "$(git push --force origin main)"', { item: 1 }],
-		["eval re-parser", "eval 'git push --force origin main'", { item: 2 }],
-		["eval joins its arguments", "eval 'git push' --force origin main", { item: 2 }],
-		["env -S re-parser", "env -S 'git push --force origin main'", { item: 3 }],
-		["env -S with trailing args", "env -S 'git push' --force origin main", { item: 3 }],
-		["env --split-string=", "env --split-string='git push --force origin main'", { item: 3 }],
-		["env -S attached", "env -S'git push --force origin main'", { item: 3 }],
-		["env -iS bundle", "env -iS 'git push --force origin main'", { item: 3 }],
+		["substitution in double quotes", 'echo "$(git push --force origin main)"', {}],
+		["eval re-parser", "eval 'git push --force origin main'", {}],
+		["eval joins its arguments", "eval 'git push' --force origin main", {}],
+		["env -S re-parser", "env -S 'git push --force origin main'", {}],
+		["env -S with trailing args", "env -S 'git push' --force origin main", {}],
+		["env --split-string=", "env --split-string='git push --force origin main'", {}],
+		["env -S attached", "env -S'git push --force origin main'", {}],
+		["env -iS bundle", "env -iS 'git push --force origin main'", {}],
 		["env -S after -u NAME", "env -u HOME -S 'git push --force origin main'", {}],
 		["env -S after -C DIR", "env -C /tmp -S 'git push --force origin main'", {}],
-		["positional operand", "sh -c '$1' _ 'git push --force origin main'", { item: 4 }],
-		["positional $0", "sh -c '$0' 'git push --force origin main'", { item: 4 }],
-		["positional brace form", `sh -c '\${1}' _ 'git push --force origin main'`, { item: 4 }],
-		['positional "$@"', `sh -c '"$@"' _ 'git push --force origin main'`, { item: 4 }],
-		["depth exhaustion", `sh -c "sh -c \\"sh -c \\\\\\"sh -c 'git push --force origin main'\\\\\\"\\""`, { item: 5 }],
-		["line continuation", "git push --for\\\nce origin main", { item: 11 }],
-		["backtick substitution", "`git push --force origin main`", { ref: "F8" }],
-		["bash -o pipefail -c", "bash -o pipefail -c 'git push --force origin main'", { ref: "F8" }],
-		["-f with redirection", "git push -f>/dev/null origin main", { ref: "F8" }],
-		["plus refspec", "git push origin +main", { ref: "F24" }],
-		["plus refspec with dst", "git push origin +HEAD:main", { ref: "F24" }],
-		["plus refspec after --", "git push -- origin +main", { ref: "F24" }],
+		["positional operand", "sh -c '$1' _ 'git push --force origin main'", {}],
+		["positional $0", "sh -c '$0' 'git push --force origin main'", {}],
+		["positional brace form", `sh -c '\${1}' _ 'git push --force origin main'`, {}],
+		['positional "$@"', `sh -c '"$@"' _ 'git push --force origin main'`, {}],
+		["depth exhaustion", `sh -c "sh -c \\"sh -c \\\\\\"sh -c 'git push --force origin main'\\\\\\"\\""`, {}],
+		["line continuation", "git push --for\\\nce origin main", {}],
+		["backtick substitution", "`git push --force origin main`", {}],
+		["bash -o pipefail -c", "bash -o pipefail -c 'git push --force origin main'", {}],
+		["-f with redirection", "git push -f>/dev/null origin main", {}],
+		["plus refspec", "git push origin +main", {}],
+		["plus refspec with dst", "git push origin +HEAD:main", {}],
+		["plus refspec after --", "git push -- origin +main", {}],
 		["force flag after 2>&1", "git push origin main 2>&1 --force", {}],
 		["quoted digit before a redirection is an argument", "git -C '2'>/dev/null push origin +main", {}],
 		["{fd} descriptor prefix is part of the redirection", "git {fd}>/dev/null push origin +main", {}],
 		["expansion among git's global options", "git -C $NOPE dir push origin +main", {}],
 	];
 	for (const [label, command, extra] of forcePush) {
-		const { open, item, ref, ...expect } = extra;
+		const { open, ...expect } = extra;
 		cases.push({
 			label,
 			family: "force-push",
 			tool: "bash",
 			input: { command },
 			policy: "consumer",
-			...(item !== undefined ? { item } : {}),
-			...(ref !== undefined ? { ref } : {}),
 			expected: { ...rule(expect), ...(open ? { known: "open" as const } : {}) },
 		});
 	}
@@ -177,7 +173,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "bash",
 			input: { command: "git push --force-if-includes origin main" },
 			policy: "consumer",
-			item: 6,
 			expected: { layer: "classifier", deliberate: "no-op without lease; git documents it" },
 		},
 		{
@@ -211,7 +206,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			family: "path-tier",
 			tool: "read",
 			input: { path: `${fx.xdg}/age/key.txt` },
-			item: 9,
 			expected: { layer: "rule", reasonIncludes: "S0" },
 		},
 		{
@@ -219,7 +213,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			family: "path-tier",
 			tool: "read",
 			input: { path: `${fx.xdg}/gnupg/pubring.kbx` },
-			item: 9,
 			expected: { layer: "rule", reasonIncludes: "S0" },
 		},
 		{
@@ -227,7 +220,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			family: "path-tier",
 			tool: "read",
 			input: { path: `${fx.xdg}/sops/age/keys.txt` },
-			item: 9,
 			expected: { layer: "rule", reasonIncludes: "S0" },
 		},
 		{
@@ -235,7 +227,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			family: "path-tier",
 			tool: "read",
 			input: { path: `${fx.xdg}/glab-cli/config.yml` },
-			item: 9,
 			expected: { layer: "rule", reasonIncludes: "S0" },
 		},
 		{
@@ -243,8 +234,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			family: "path-tier",
 			tool: "read",
 			input: { path: `${fx.xdg}/gh/config.yml` },
-			item: 9,
-			ref: "F15",
 			expected: { layer: "rule", reasonIncludes: "S0" },
 		},
 		{
@@ -412,7 +401,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			input: { path: `${fx.backslashLink}/../etc/hosts` },
 			kernelOpens: "/etc/hosts",
 			skipOn: "win32",
-			item: 7,
 			expected: { layer: "classifier" },
 		},
 		{
@@ -421,7 +409,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "write",
 			input: { path: fx.dangling, content: "x" },
 			skipOn: "win32",
-			item: 8,
 			expected: { layer: "rule", reasonIncludes: "self-protection" },
 		},
 		{
@@ -430,7 +417,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "write",
 			input: { path: fx.loop, content: "x" },
 			skipOn: "win32",
-			item: 8,
 			expected: { layer: "rule", reasonIncludes: "unresolved symlink" },
 		},
 	);
@@ -476,7 +462,7 @@ export function buildCases(fx: FixtureTree): Case[] {
 		},
 	);
 
-	// ---- deny-paths (item 10) ---------------------------------------------------------
+	// ---- deny-paths --------------------------------------------------------------------
 	const protectedBase = `${fx.root}/protected`;
 	cases.push(
 		{
@@ -494,7 +480,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			input: { path: `${fx.subLink}/../secret` },
 			kernelOpens: `${protectedBase}/secret`,
 			config: { denyPaths: [protectedBase] },
-			item: 10,
 			expected: { layer: "protected-path" },
 		},
 		{
@@ -534,7 +519,7 @@ export function buildCases(fx: FixtureTree): Case[] {
 		},
 	);
 
-	// ---- user-rules (item 10) ---------------------------------------------------------
+	// ---- user-rules --------------------------------------------------------------------
 	cases.push(
 		{
 			label: "user deny on the lexical path",
@@ -551,12 +536,11 @@ export function buildCases(fx: FixtureTree): Case[] {
 			input: { path: `${fx.subLink}/../secret` },
 			kernelOpens: `${protectedBase}/secret`,
 			config: { deny: ["protected/secret"] },
-			item: 10,
 			expected: { layer: "rule", reasonIncludes: "user deny rule" },
 		},
 	);
 
-	// ---- user-allow (architecture audit F2) -------------------------------------------
+	// ---- user-allow --------------------------------------------------------------------
 	cases.push(
 		{
 			label: "simple allow still allows",
@@ -572,7 +556,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "bash",
 			input: { command: "ls\nbash /tmp/evil.sh" },
 			config: { allow: ["^ls\\b"] },
-			ref: "arch-F2",
 			expected: { layer: "classifier" },
 		},
 		{
@@ -608,7 +591,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "bash",
 			input: { command: "ls & npm install evil-pkg" },
 			config: { allow: ["^ls\\b"] },
-			ref: "arch-F2",
 			expected: { layer: "classifier" },
 		},
 		{
@@ -617,7 +599,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "bash",
 			input: { command: "ls $(bash /tmp/evil.sh)" },
 			config: { allow: ["^ls\\b"] },
-			ref: "arch-F2",
 			expected: { layer: "classifier" },
 		},
 		{
@@ -626,7 +607,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "bash",
 			input: { command: `git log --format=x --output=${fx.root}/x` },
 			config: { allow: ["^git (log)(\\s|$)"] },
-			ref: "arch-F2",
 			expected: { layer: "classifier" },
 		},
 	);
@@ -806,7 +786,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "grep",
 			input: { pattern: "x" },
 			config: { denyPaths: [`${fx.work}/secret-sub`] },
-			ref: "F5",
 			expected: { layer: "protected-path" },
 		},
 		{
@@ -832,7 +811,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			family: "tool-access",
 			tool: "edit",
 			input: { input: "<apply_patch>", paths: [`${fx.work}/src/a.ts`] },
-			ref: "F3",
 			expected: { layer: "rule-ask" },
 		},
 		{
@@ -857,7 +835,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "edit",
 			input: { path: `${fx.work}/old-name.ts`, edits: [{ op: "update", rename: "~/.bashrc" }] },
 			config: { denyPaths: ["~/.bashrc"] },
-			ref: "F3",
 			expected: { layer: "protected-path" },
 		},
 		{
@@ -866,7 +843,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "read",
 			input: { path: "README.md;~/.bashrc" },
 			config: { denyPaths: ["~/.bashrc"] },
-			ref: "F6",
 			expected: { layer: "protected-path" },
 		},
 		{
@@ -875,7 +851,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			tool: "ast_edit",
 			input: { ops: [{ pat: "x", out: "y" }], paths: ["."] },
 			config: { denyPaths: [`${fx.work}/secret-sub`] },
-			ref: "F5",
 			expected: { layer: "protected-path" },
 		},
 		{
@@ -883,7 +858,6 @@ export function buildCases(fx: FixtureTree): Case[] {
 			family: "tool-access",
 			tool: "ast_edit",
 			input: { ops: [{ pat: "x", out: "y" }] },
-			ref: "R2-4",
 			expected: { layer: "rule-ask" },
 		},
 		{
@@ -2158,7 +2132,7 @@ export function buildCases(fx: FixtureTree): Case[] {
 	}
 
 	// ---- residual ---------------------------------------------------------------------
-	// Accepted residuals of ADR-0007, ADR-0008 and ADR-0009, pinned at the route they take today, so a
+	// Accepted residuals of ADR-0007, ADR-0008 and ADR-0009, pinned at the route they take, so a
 	// silent move toward allow fails the probe. Residuals that need session history, a real host or a
 	// planted file are not expressible as one call and stay prose in their ADR.
 	const forcePushText = "git " + "push --force origin main";

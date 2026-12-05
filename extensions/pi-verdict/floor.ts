@@ -23,8 +23,7 @@ export function expandHome(p: string): string {
 /** The user's home in rule form — lexical and, when it resolves, realpath — regex-escaped. The
  *  XDG credential homes sit at exactly `<home>/.config/<name>`, so anchoring there keeps a repository
  *  path that merely contains `.config/age` (or `foo.config/age`) out of S0. The sibling dot entries
- *  (`.ssh`, `.aws`, `.gnupg`, `.config/gh`) stay segment-anywhere by the established S0 discipline; the
- *  two fork additions were the only ones the review named as unintentional over-match. */
+ *  (`.ssh`, `.aws`, `.gnupg`, `.config/gh`) stay segment-anywhere by the established S0 discipline. */
 const HOME_RULE_ROOTS: string[] = (() => {
 	const lexical = toRuleForm(path.resolve(os.homedir()));
 	const roots = [lexical];
@@ -49,7 +48,7 @@ const xdgRootForms = (raw: string): string[] => {
 	return roots.map(escapeRegExp);
 };
 
-/** The XDG config root (item 9, plan-review F15): `XDG_CONFIG_HOME` REPLACES `~/.config` — it
+/** The XDG config root: `XDG_CONFIG_HOME` REPLACES `~/.config` — it
  *  does not nest under it — so `$XDG_CONFIG_HOME/gnupg` (etc.) is the same credential home at a
  *  different root. An empty or relative value is ignored, as the XDG spec requires; unset → no
  *  alternatives and the anchored S0 entries keep their home-only patterns. App-level honouring of
@@ -180,7 +179,7 @@ const S0_SECRET: readonly S0Entry[] = [
 	{ id: "ovpn", rule: /\.ovpn$/i },
 	{ id: "ppk", rule: /\.ppk$/i },
 	{ id: "history", rule: /_history$/i },
-	// V8 (security audit): add common plaintext credential files
+	// Common plaintext credential files.
 	{ id: "netrc", rule: /(^|\/)\.netrc$/i },
 	{ id: "npmrc", rule: /(^|\/)\.npmrc$/i },
 	{ id: "pypirc", rule: /(^|\/)\.pypirc$/i },
@@ -389,7 +388,7 @@ export function classifyPath(
 	// a project-local symlink aliasing ~/.ssh or a .git/hooks dir must not pass
 	// the floor on its lexical spelling alone. The kernel walk adds the spelling the
 	// kernel would open when a symlink component precedes `..` or the leaf is a symlink
-	// itself (path-layer review items 4, 7–8); one walk feeds this and the check below.
+	// itself; one walk feeds this and the check below.
 	const { abs, forms, ruleForms, walk } = canonicalPathForms(rawPath, cwd);
 	const hit = (rules: RegExp[]) => ruleForms.some((f) => rules.some((r) => r.test(f)));
 	const lifted = new LiftedRules();
@@ -423,7 +422,7 @@ export function classifyPath(
 	const gitMeta = hit(S3_GIT_META) ? D("S3", `write to .git metadata (executable code entry point): ${rawPath}`) : null;
 	if (gitMeta) return gitMeta;
 	if (hit(S2_USER_RC)) return lifted.onto({ verdict: "gray", reason: `write to user config/persistence entry point: ${rawPath}` });
-	// Item 8 (plan-review F20): a write whose kernel target is unknowable (symlink loop,
+	// A write whose kernel target is unknowable (symlink loop,
 	// unreadable link target) fails closed — the lexical spelling must not grade as a plain
 	// in-cwd write whose destination the floor never saw. Reads stay alone: the open fails
 	// ELOOP and exposes nothing. Through D(...): with builtinDenyFloor:false this degrades
@@ -485,8 +484,7 @@ export function globStaysInProject(targets: string[], cwd: string): boolean {
  *  branch per target): deny on the first tier hit (first target wins); the
  *  in-cwd allowance fires only when at least one target exists and EVERY
  *  target sits in-cwd; any remaining S2/outside-cwd target grades gray.
- *  Single-target inputs behave bit-for-bit as today — classifyPath itself is
- *  unchanged and does all the grading; this only combines N results. */
+ *  A single target gets exactly its `classifyPath` verdict; this only combines N results. */
 export function classifyWrites(
 	targets: string[],
 	cwd: string,
@@ -537,7 +535,7 @@ export function s0DirectoryBeneath(target: string, cwd: string): boolean {
 
 /** Read-side analog of classifyWrites: the worst outcome wins (deny beats gray
  *  beats allow) so a list-split part cannot silently evade the floor either
- *  (Claude-review F6 — over-extraction is the safe direction on both sides). */
+ *  (over-extraction is the safe direction on both sides). */
 export function classifyReads(
 	targets: string[],
 	cwd: string,

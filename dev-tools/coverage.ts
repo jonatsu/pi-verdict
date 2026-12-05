@@ -25,10 +25,10 @@ function main(): void {
 	lines.push("");
 	lines.push(`Total cases: ${cases.length}.`);
 	lines.push("");
-	lines.push("| family | label | tool | layer | ruleId | reasonIncludes | deliberate | known | item/ref |");
+	lines.push("| family | label | tool | layer | ruleId | reasonIncludes | deliberate | known | ref |");
 	lines.push("|---|---|---|---|---|---|---|---|---|");
 	for (const c of cases) {
-		const tag = c.item !== undefined ? `item=${c.item}` : c.ref !== undefined ? `ref=${c.ref}` : "";
+		const tag = c.ref ?? "";
 		lines.push(
 			`| ${escapeCell(c.family)} | ${escapeCell(c.label)} | ${escapeCell(c.tool)} | ${c.expected.layer} | ` +
 				`${escapeCell(c.expected.ruleId ?? "")} | ${escapeCell(c.expected.reasonIncludes ?? "")} | ` +

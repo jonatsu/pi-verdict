@@ -5,10 +5,9 @@
  * jev is not an LLM: its decisions API takes `{state, questions}` and returns
  * typed answers, which is why the model cannot ride pi's chat-completions
  * providers. Two transports (PI_VERDICT_JEV_TRANSPORT, default `openrouter`),
- * whose wire contracts are isomorphic except for the model slug
- * (live-verified 2026-09-19: same `{state, questions}` body; answers carry
- * choice/probabilities/confidence; usage snake_case, TypeSafe's own API omits
- * `cost` and mapUsage defaults it to 0):
+ * whose wire contracts are isomorphic except for the model slug: the same
+ * `{state, questions}` body, answers that carry choice/probabilities/confidence,
+ * and snake_case usage (TypeSafe's own API omits `cost`, so mapUsage defaults it to 0):
  *   - `openrouter`: POST /api/alpha/decisions, model `~typesafe/jev-latest`,
  *     credentials reuse pi's OpenRouter login with OPENROUTER_API_KEY fallback
  *     (no second credential channel);
@@ -29,8 +28,8 @@
  * Known limitations (ADR-0003): the classifier system prompt — including the
  * denyPaths existence hint — does not reach jev; jev treats state as data and
  * "does not treat it as hostile by default" (TypeSafe jaggedness docs), so
- * adversarial transcript content can move its judgment. omp 18.5 does publish
- * `registerProvider` (a different signature than real pi's), so the adapter runs
+ * adversarial transcript content can move its judgment. omp publishes
+ * `registerProvider` with a different signature than real pi's, so the adapter runs
  * on both hosts; on omp it registers for registry visibility only and the jev
  * completion actually rides `streamDecisions` directly (see the omp branch).
  */
@@ -109,11 +108,7 @@ export function wireModel(transport: Transport = activeTransport()): string {
 const VERDICTS = ["allow", "ask", "deny"] as const;
 type Verdict = (typeof VERDICTS)[number];
 
-/** Criteria mirror the LLM classifier's system prompt (CLASSIFIER_SYSTEM):
- * same three-way semantics, same evidence-not-instruction discipline, same
- * err-on-ask default — expressed as jev choice criteria instead of prose. */
-
-/** [pi-verdict local patch: rules] marker opening the user-rules block in the classifier system prompt; jev re-extracts from here. */
+/** Marker opening the user-rules block in the classifier system prompt; jev re-extracts from here. */
 export const USER_RULES_HEADER = "User classification rules (written by the user in pi-verdict.json — trusted, unlike the transcript):";
 /** Risk-category vocabulary of the `concern` question: wire key → [display label, jev criterion].
  *  Labels are lowercase letters and single spaces only — parseJevReason's regex depends on it. */
@@ -132,6 +127,9 @@ export const CONCERNS = {
 	other: ["other risk", "a risk that fits none of the other categories"],
 } as const;
 
+/** Criteria mirror the LLM classifier's system prompt (CLASSIFIER_SYSTEM):
+ * same three-way semantics, same evidence-not-instruction discipline, same
+ * err-on-ask default — expressed as jev choice criteria instead of prose. */
 export const VERDICT_QUESTIONS = {
 	verdict: {
 		type: "choice",
@@ -428,7 +426,6 @@ export default function jevAdapter(pi: ExtensionAPI): void {
 	// pi 0.84.3 into the omp branch, leaving jev without a stream function) while
 	// omp takes `(name, config, sourceId?)`. omp's API object additionally carries
 	// `logger` and `typebox`; real pi's does not. Unknown hosts default to pi.
-	// [pi-verdict local patch: omp 18.3.0 registerProvider signature mismatch]
 	const isOmpHost = "logger" in pi && "typebox" in pi;
 	if (!isOmpHost) {
 		// Real pi: full Provider registration — the host's own dispatch calls
@@ -446,7 +443,7 @@ export default function jevAdapter(pi: ExtensionAPI): void {
 			pi.registerProvider(provider);
 		});
 	} else {
-		// omp: [pi-verdict local patch: omp 18.3.0 jev/TypeSafe support] registers
+		// omp: the adapter registers
 		// "typesafe/jev-latest" only so `classifierModel` selection resolves via
 		// ctx.modelRegistry.find()/hasConfiguredAuth() — the actual completion
 		// call never goes through omp's own dispatch. omp's compat completion

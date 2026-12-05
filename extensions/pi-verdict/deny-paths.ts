@@ -147,7 +147,7 @@ export function expandPathSpelling(raw: string): string {
 }
 
 /** Normalized forms of one path for denyPaths comparison: base tier (ADR-0002) plus, for
- *  `..`-spellings, the kernel-true spelling the host would open (item 10, ADR-0002 amendment):
+ *  `..`-spellings, the kernel-true spelling the host would open (ADR-0002):
  *  omp's file tools return an absolute input verbatim, so `subLink/../secret` opens
  *  `<subLinkTarget>/../secret` while `path.resolve` names `<cwd>/secret` — the declaration and
  *  the candidate both gain the same tier through this one function, which is what keeps the
@@ -196,10 +196,9 @@ export function callPathCandidates(
 		if (direction === "written") return [];
 		return access.gradedReads.length > 0 ? access.gradedReads : [cwd];
 	}
-	// unknown: whatever targets the payload yields still feed denyPaths — the surviving
-	// BREAKING change (an unknown tool's extracted targets now hit this ask where today
-	// nothing grades them; `userRuleTargets` stays known-tool-only, see R2-2 above).
-	// kind "code" (eval, item 4): denyPaths extraction also runs over the code text via the
+	// unknown: whatever targets the payload yields still feed denyPaths (`userRuleTargets`, by
+	// contrast, stays known-tool-only).
+	// kind "code" (eval): denyPaths extraction also runs over the code text via the
 	// same path-token scan bash commands use — an eval cell is free-form text, not a shell
 	// command line, but a path mention in it is exactly as real a signal.
 	const codeTokens = access.kind === "code" && access.command !== null ? bashPathTokens(access.command) : [];
@@ -243,7 +242,7 @@ export function hitOmpDir(toolName: string, input: Record<string, unknown>, cwd:
 		const command = commandText(input);
 		if (OMP_DIR_IN_COMMAND.test(command)) return ".omp referenced in the command";
 	}
-	// kind "code" (eval, item 4): the same word check runs directly over the code text —
+	// kind "code" (eval): the same word check runs directly over the code text —
 	// callPathCandidates' token extraction alone could miss a bare ".omp" with no path
 	// separator around it (e.g. `dest = ".omp"`), same rationale as the command branch above.
 	const access = toolAccess(toolName, input);

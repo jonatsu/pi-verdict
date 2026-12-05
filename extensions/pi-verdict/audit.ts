@@ -49,7 +49,7 @@ export interface AuditRecord {
 	 *  denyPaths rules; rule allows and denies get a `RuleVerdictRecord`. "rule" covers a
 	 *  rule-layer ask whose askSource is not "protected-path" (ask-source seam).
 	 *  "degraded-policy" is a model-originated allow converted to an ask while the
-	 *  user's own policy failed to load (item 6c, Phase 6; ADR-0010). */
+	 *  user's own policy failed to load (ADR-0010). */
 	source: "model" | "fail-closed" | "protected-path" | "rule" | "degraded-policy";
 	degraded: boolean;
 	/** #62 ground truth: the user's answer to an interactive ask confirm. Present only

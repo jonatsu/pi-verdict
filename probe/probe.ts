@@ -228,7 +228,7 @@ async function main(): Promise<void> {
 			continue;
 		}
 		const r = await runCase(c, consumerPolicy);
-		const tag = c.item !== undefined ? `item=${c.item}` : c.ref !== undefined ? `ref=${c.ref}` : "";
+		const tag = c.ref !== undefined ? `ref=${c.ref}` : "";
 		if (c.expected.known === "open") {
 			if (r.pass) {
 				console.log(`\u2717 ${c.label} [${c.family}] ${tag} \u2014 open case now passes (remove the marker)`);

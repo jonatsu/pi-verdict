@@ -6,26 +6,23 @@ import { type FloorOverrides, NO_OVERRIDES, parseFloorOverrides } from "./floor-
 import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "./trust.ts";
 
 // ============================================================================
-// User rules: allowlist/denylist (configurable; #12 audit response)
+// User configuration: the `UserRules` schema, the starter template, and `loadUserRules`
 //
-// Config: <agentDir>/config/pi-verdict.json (respects PI_CODING_AGENT_DIR override):
-//   { "allow": ["^ls\\b", "^git (status|log|diff)\\b"], "deny": ["rm ", "^/etc/"], "tools": ["ask", "propose_commit"] }
-// Match target: bash/powershell = full command string; read/write/edit/grep/find/ls = parsed absolute path;
-// other tools (MCP/custom, e.g. ask/propose_commit/propose_changelog/todo) always go to the classifier by default—
-// tools is the exact tool-name exception declaration for this group: a match directly allows, bypassing the classifier
-// (not through the built-in floor / denyPaths, which do not cover this group anyway).
-// Priority: built-in deny floor → user deny → user allow → gray; floor is on by default and can be disabled with builtinDenyFloor:false.
-// Invalid regexes are skipped and reported (a config error does not disable the extension); takes effect next session.
+// `loadUserRules` reads <agentDir>/config/pi-verdict.json (agentDir honors PI_CODING_AGENT_DIR) and, when the
+// project is trusted, narrows it with the project override (ADR-0006). Match targets: bash/powershell = the
+// full command string; file tools = the parsed absolute path. Tools outside those families (MCP and custom tools)
+// go to the classifier unless `tools` names them exactly; a match allows directly, bypassing the classifier.
+// Priority: built-in deny floor, user deny, user allow, then the gray zone; the floor is on unless
+// `builtinDenyFloor` is false. A malformed entry is skipped and reported, never fatal; changes take effect next session.
 // ============================================================================
 
 // ============================================================================
-// Master toggle shortcut (#15)
+// Master toggle shortcut
 //
-// Equivalent to the /automode command: one shared toggle entry point, with no extra rules from a different interaction surface
-// (takes effect while running / no confirmation dialog / no persisted writeback—writeback would blur the “user-edited only” boundary).
-// Silent feedback: the footer always shows the two auto-mode states and is the only feedback; no notify.
-// Key: config's toggleShortcut field, default ctrl+shift+a (no conflicts with any pi default shortcut,
-// two modifiers reduce accidental triggers, and avoid super, which depends on the Kitty protocol); null/empty string disables; takes effect next session.
+// Same effect as the /automode command, with no confirmation dialog and no write back to the config (a write
+// would blur the "edited by the user only" boundary). The footer is the only feedback; there is no notification.
+// Default `ctrl+shift+a`: two modifiers make an accidental press unlikely, and `super` is avoided because it
+// needs the Kitty keyboard protocol. null or an empty string disables the shortcut.
 // ============================================================================
 
 /** Default toggle shortcut: free in the main editor context, memorable meaning (A for Auto), hard to trigger accidentally. */
@@ -81,11 +78,11 @@ export interface UserRules {
 	/** The user's and a trusted project's command rules, indexed by command (ADR-0013). Config keys: "commandRules" and the
 	 *  user-only "commandRuleFiles". */
 	commandRules: CommandRuleSet;
-	/** Forced gate on `.omp` directories: any file-tool path or bash token that resolves into a `.omp` path segment (lexical or realpath form) is a terminal ask (non-interactive → deny). Default false (fork decision: the self-protection layer carries the protection; ADR-0005); checked after the built-in floor and user deny, before denyPaths/user allow. Config key: "gateOmpDir". */
+	/** Forced gate on `.omp` directories: any file-tool path or bash token that resolves into a `.omp` path segment (lexical or realpath form) is a terminal ask (non-interactive → deny). Default false (the self-protection layer carries the protection; ADR-0005); checked after the built-in floor and user deny, before denyPaths/user allow. Config key: "gateOmpDir". */
 	gateOmpDir: boolean;
-	/** [pi-verdict local patch: autoDeny] false → auto-review denies become interactive asks (headless still denies). Default true. */
+	/** false → auto-review denies become interactive asks (headless still denies). Default true. */
 	autoDeny: boolean;
-	/** [pi-verdict local patch: rules] user-authored free-text rules appended to every classifier prompt (LLM + jev). Config key: "rules". */
+	/** User-authored free-text rules appended to every classifier prompt (LLM + jev). Config key: "rules". */
 	classifierRules: string[];
 	/** Classifier model spec (provider/id); null = not configured (self-inspection inherits the session model). */
 	classifierModel: string | null;
@@ -106,10 +103,9 @@ export interface UserRules {
 	/** #63/#67: second-layer model spec (provider/id[:thinking]); consulted on demotion
 	 *  and fail-closed only. null = no second layer. */
 	classifierFallbackModel: string | null;
-	/** #67: does the second layer adjudicate cascaded calls ("enforce", default, matching
-	 *  upstream 0.13) or only record its opinion while the human decides ("shadow")? */
+	/** #67: does the second layer adjudicate cascaded calls ("enforce", default) or only record its opinion while the human decides ("shadow")? */
 	classifierFallbackMode: "shadow" | "enforce";
-	/** Subagent gate mode (omp only): "off" = gate inert in subagents; "normal" = asks prompt on the root UI, unanswered within subagentAskTimeoutMs → resolved by the second model; "auto" = never prompt, resolved by the second model. Default "normal" (fork decision: "off" skipped the rule layer, floor and classifier inside every subagent; ADR-0006). */
+	/** Subagent gate mode (omp only): "off" = gate inert in subagents; "normal" = asks prompt on the root UI, unanswered within subagentAskTimeoutMs → resolved by the second model; "auto" = never prompt, resolved by the second model. Default "normal", because "off" skips the rule layer, floor and classifier inside every subagent (ADR-0006). */
 	subagentGate: "off" | "normal" | "auto";
 	/** normal-mode root-dialog deadline in ms, measured from enqueue (queue wait counts). Default 60000. */
 	subagentAskTimeoutMs: number;
@@ -154,7 +150,7 @@ export const EMPTY_RULES: Readonly<UserRules> = {
  *  - yield:      subagent result submission (hidden tool)
  *  - think:      private scratchpad (hidden tool)
  *  - checkpoint, rewind: in-memory session context only — message count + session-tree
- *                entry id, no file or git restore (R8: verified in omp's checkpoint tool)
+ *                entry id, no file or git restore (per omp's checkpoint tool)
  *  - recall, reflect:    read from the configured memory backend
  * Deliberately NOT listed: task (spawns a subagent — exempting it would be a fail-open
  * relative to the subagent gate; gate its calls instead), glob/ast_grep (path-scoped reads
@@ -166,11 +162,11 @@ export const EMPTY_RULES: Readonly<UserRules> = {
 const DEFAULT_ALLOWED_TOOLS = ["ask", "todo", "wait", "yield", "think", "checkpoint", "rewind", "recall", "reflect"];
 
 /** Side-effecting tools whose starter-template exclusion (above) is a silent default, not a
- *  stated warning (item 4, Phase 3): a user who lists one of these in `tools` gets a one-time
+ *  stated warning: a user who lists one of these in `tools` gets a one-time
  *  session_start warning instead of a quiet classifier bypass for persistent-memory writes. */
 export const SIDE_EFFECTING_TOOL_NAMES: ReadonlySet<string> = new Set(["learn", "memory_edit", "retain"]);
 
-/** Session-start coverage report signal fields (Claude-review R2-14: kept in lockstep with the
+/** Session-start coverage report signal fields, kept in lockstep with the
  *  adapter's own mutation triggers — `toolAccess`'s `readStringField`/`readStringArrayField`
  *  calls read `path`, `_path`, `paths`, `input`, `_input`, `code`, `command`; `content` is an
  *  additional signal — omp's own `write = {path, content?}` — not itself extracted as a target).
@@ -262,7 +258,7 @@ const unionKeepingInvalid = (userVal: unknown, projVal: unknown): unknown[] => {
 /** subagentAskTimeoutMs feeds AbortSignal.timeout/setTimeout (below): a value above 2^31-1ms
  *  overflows those Node/Bun timers, which then fire almost immediately — acting like "auto"
  *  instead of waiting. The cap applies to the user's own value and to any project narrowing
- *  alike (F12). */
+ *  alike. */
 const SUBAGENT_ASK_TIMEOUT_MAX_MS = 2_147_483_647;
 const validSubagentAskTimeoutMs = (v: unknown): number | null =>
 	typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= SUBAGENT_ASK_TIMEOUT_MAX_MS ? v : null;
@@ -270,7 +266,7 @@ const widenSkip = (key: string, v: unknown, pp: string): string =>
 	`${key}: ${JSON.stringify(v)} would widen the gate — project override ignored (${pp})`;
 
 /** Each overridable key's narrowing merge, given the user's own raw value and the project's
- *  raw value (ADR-0006, narrowed by R7; direction table). This table IS the overridability
+ *  raw value (ADR-0006; direction table). This table IS the overridability
  *  list — a key absent from it is not overridable per project at all (the loop below warns and
  *  ignores it) — so a new key cannot be added to the merge without choosing a narrowing
  *  direction. The gate's decision inputs stay user-only regardless: the classifier and
@@ -283,7 +279,7 @@ const widenSkip = (key: string, v: unknown, pp: string): string =>
 type ProjectOverrideNarrow = (userVal: unknown, projVal: unknown, skipped: string[], pp: string) => unknown;
 /** The shared shape of the scalar direction-table arms: an identical project
  *  value is a no-op with no note, an accepted value applies, anything else is a
- *  widening the skip channel names (plan Phase 1 step 2). */
+ *  widening the skip channel names. */
 const narrowScalar = (key: string, userVal: unknown, projVal: unknown, accept: unknown, skipped: string[], pp: string): unknown => {
 	if (projVal === userVal) return userVal;
 	if (projVal === accept) return projVal;
@@ -314,7 +310,7 @@ const PROJECT_OVERRIDE_DIRECTION: Record<string, ProjectOverrideNarrow> = {
 	},
 };
 
-/** Every key the user config may carry; anything else warns (R9) — a typo in `deny`
+/** Every key the user config may carry; anything else warns — a typo in `deny`
  *  or `denyPaths` would otherwise silently drop that protection. */
 const KNOWN_USER_KEYS: Record<string, true> = {
 	allow: true,
@@ -400,20 +396,19 @@ export function loadUserRules(cwd: string | null = null, sessionTrustedRoot: str
 				skipped: [`config parse failed: ${err instanceof Error ? err.message : String(err)} — user rules not loaded (${p})`],
 				shortcutWarning: null,
 				project: null,
-				degraded: true, // item 6c: the user's own declarations are gone entirely (ADR-0010)
+				degraded: true, // the user's own declarations are gone entirely (ADR-0010)
 			};
 		}
 		const skipped: string[] = [];
-		// item 6c (Phase 6): tracks the failure families that make policyDegraded true (ADR-0010)
+		// Tracks the failure families that make policyDegraded true (ADR-0010)
 		let degraded = false;
-		// R9: an unrecognised user-config key is a typo that would silently drop a
+		// An unrecognised user-config key is a typo that would silently drop a
 		// protection — name it and the file, keep loading the rest.
 		for (const k of Object.keys(raw as Record<string, unknown>)) {
 			if (!Object.hasOwn(KNOWN_USER_KEYS, k)) skipped.push(`unknown key: ${k} — ignored (${p})`);
 		}
 		coerceSingleStringLists(raw as Record<string, unknown>, skipped, p);
-		// [pi-verdict local patch: project overrides] merge the nearest trusted project's
-		// config over the global raw object, narrowing only (ADR-0006/R7)
+		// Merge the nearest trusted project's config over the global raw object, narrowing only (ADR-0006).
 		const agentDir = agentDirPath();
 		let project: LoadedRules["project"] = null;
 		let projectCommandRules: unknown;
@@ -432,7 +427,7 @@ export function loadUserRules(cwd: string | null = null, sessionTrustedRoot: str
 				try {
 					projRaw = JSON.parse(fs.readFileSync(pp, "utf8"));
 				} catch (err) {
-					degraded = true; // item 6c: a TRUSTED project override failed to load (ADR-0010)
+					degraded = true; // a TRUSTED project override failed to load (ADR-0010)
 					skipped.push(
 						`project config parse failed: ${err instanceof Error ? err.message : String(err)} — project overrides not loaded (${pp})`,
 					);
@@ -440,14 +435,14 @@ export function loadUserRules(cwd: string | null = null, sessionTrustedRoot: str
 			}
 			if (projRaw !== undefined) {
 				if (typeof projRaw !== "object" || projRaw === null || Array.isArray(projRaw)) {
-					degraded = true; // item 6c: a TRUSTED project override's top level is not an object (ADR-0010)
+					degraded = true; // a TRUSTED project override's top level is not an object (ADR-0010)
 					skipped.push(`project config ${pp}: top level must be a JSON object — project overrides not loaded`);
 				} else {
 					// Only the allowlisted keys merge (ADR-0006): the classifier/explain-gate
 					// models are an egress channel and the free-text `rules` are injected into
 					// the classifier prompt with "takes precedence" wording, so a project must
 					// never steer either; toggleShortcut stays user-only too.
-					// R7 — narrowing only, mechanically enforced: every key in
+					// Narrowing only, mechanically enforced: every key in
 					// PROJECT_OVERRIDE_DIRECTION applies its own narrowing merge; a key absent
 					// from the table is not overridable per project at all (handled below).
 					coerceSingleStringLists(projRaw as Record<string, unknown>, skipped, pp);
@@ -466,9 +461,9 @@ export function loadUserRules(cwd: string | null = null, sessionTrustedRoot: str
 				}
 			}
 		}
-		// item 6c (Phase 6): only a skipped DENY entry marks policy degraded — a skipped allow
-		// entry cannot make the gate MORE permissive than it already is (it never granted
-		// anything); a dropped deny silently removes a protection (Claude-review F11). The
+		// Only a skipped DENY entry marks policy degraded: a skipped allow entry cannot make
+		// the gate MORE permissive than it already is (it never granted anything), but a
+		// dropped deny silently removes a protection. The
 		// deny call site below passes the marker; the allow call site does not.
 		const compile = (key: string, list: unknown, onSkip?: () => void): RegExp[] => {
 			if (list !== undefined && list !== null && !Array.isArray(list)) {
@@ -500,7 +495,7 @@ export function loadUserRules(cwd: string | null = null, sessionTrustedRoot: str
 		const denyPaths = (Array.isArray(raw.denyPaths) ? raw.denyPaths : []).flatMap((x) => {
 			if (typeof x !== "string" || !x.trim()) {
 				if (x !== undefined && x !== null) {
-					degraded = true; // item 6c: a dropped denyPaths entry silently removes a protection (ADR-0010)
+					degraded = true; // a dropped denyPaths entry silently removes a protection (ADR-0010)
 					skipped.push(`denyPaths: ${JSON.stringify(x)}`);
 				}
 				return [];
@@ -526,9 +521,8 @@ export function loadUserRules(cwd: string | null = null, sessionTrustedRoot: str
 				}
 				return [x.trim()];
 			});
-		// [pi-verdict local patch: ignoreTools alias] the pre-0.17 key name for `tools`;
-		// accepted so an unmigrated policy keeps its exemption instead of silently
-		// losing it (0.12.1 read ignoreTools, the fork reads tools, neither warns).
+		// `ignoreTools` is the pre-0.17 key name for `tools`; accepted so an unmigrated
+		// policy keeps its exemption instead of silently losing it.
 		// The canonical key wins on a duplicate name; `tools` is the documented form.
 		if (raw.ignoreTools !== undefined) skipped.push("ignoreTools: deprecated key name — use tools (accepted as an alias this session)");
 		const tools = [...new Set([...namedTool("tools", raw.tools), ...namedTool("ignoreTools", raw.ignoreTools)])];
@@ -565,7 +559,7 @@ export function loadUserRules(cwd: string | null = null, sessionTrustedRoot: str
 			rules: {
 				allow: compile("allow", raw.allow),
 				deny: compile("deny", raw.deny, () => {
-					degraded = true; // item 6c: a dropped deny regex silently removes a protection (ADR-0010)
+					degraded = true; // a dropped deny regex silently removes a protection (ADR-0010)
 				}),
 				denyPaths,
 				tools,
@@ -602,7 +596,7 @@ export function loadUserRules(cwd: string | null = null, sessionTrustedRoot: str
 			skipped: [`config load failed: ${err instanceof Error ? err.message : String(err)} — user rules not loaded`],
 			shortcutWarning: null,
 			project: null,
-			degraded: true, // item 6c: an unexpected load exception, same fail-direction change (ADR-0010)
+			degraded: true, // an unexpected load exception, same fail-direction change (ADR-0010)
 		};
 	}
 }

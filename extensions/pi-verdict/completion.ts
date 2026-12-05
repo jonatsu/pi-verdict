@@ -26,7 +26,7 @@ type ApiKeyAndHeadersResolver = (
  *  on omp. The import specifier stays a literal because omp rewrites exactly that literal to its bundled pi-ai.
  *  A load or call error propagates, and the classifier fails closed on it.
  *
- *  [pi-verdict local patch: omp 18.3.0 compat auth gap] The compat `complete` cannot see omp's session
+ *  On omp, the compat `complete` cannot see omp's session
  *  credentials, so the credential from `registry.getApiKeyAndHeaders` is forwarded with each call. When that
  *  method is absent, fails or returns no key, the request is sent unauthenticated, as the compat call makes it. */
 export function bindCompletion(
@@ -75,7 +75,7 @@ type HostRegistry = { complete?: unknown; getApiKeyForProvider?: (provider: stri
 /** Returns the completion call for every gate model call (classifier, fallback and EXPLAIN-GATE), with the
  *  same failure behavior as `bindCompletion`.
  *
- *  [pi-verdict local patch: omp 18.3.0 jev/TypeSafe support] omp's compat call cannot see providers that
+ *  omp's compat call cannot see providers that
  *  extensions register, so a jev model on omp is called through `streamDecisions` directly, with its key
  *  resolved on every call. pi dispatches jev through its registry and never takes this branch. */
 export function completionForHost(registry: HostRegistry, compatLoader?: CompatLoader): CompletionFn {

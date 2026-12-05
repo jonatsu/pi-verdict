@@ -6,7 +6,7 @@ must be regenerated whenever the case table changes.
 
 Total cases: 380.
 
-| family | label | tool | layer | ruleId | reasonIncludes | deliberate | known | item/ref |
+| family | label | tool | layer | ruleId | reasonIncludes | deliberate | known | ref |
 |---|---|---|---|---|---|---|---|---|
 | force-push | force before remote | bash | rule | git-push-force |  |  |  |  |
 | force-push | force after remote | bash | rule | git-push-force |  |  |  |  |
@@ -27,43 +27,43 @@ Total cases: 380.
 | force-push | force + if-includes | bash | rule | git-push-force |  |  |  |  |
 | force-push | five-deep unquoted substitution | bash | rule | git-push-force |  |  |  |  |
 | force-push | escaped backslash + newline | bash | rule | git-push-force |  |  |  |  |
-| force-push | substitution in double quotes | bash | rule | git-push-force |  |  |  | item=1 |
-| force-push | eval re-parser | bash | rule | git-push-force |  |  |  | item=2 |
-| force-push | eval joins its arguments | bash | rule | git-push-force |  |  |  | item=2 |
-| force-push | env -S re-parser | bash | rule | git-push-force |  |  |  | item=3 |
-| force-push | env -S with trailing args | bash | rule | git-push-force |  |  |  | item=3 |
-| force-push | env --split-string= | bash | rule | git-push-force |  |  |  | item=3 |
-| force-push | env -S attached | bash | rule | git-push-force |  |  |  | item=3 |
-| force-push | env -iS bundle | bash | rule | git-push-force |  |  |  | item=3 |
+| force-push | substitution in double quotes | bash | rule | git-push-force |  |  |  |  |
+| force-push | eval re-parser | bash | rule | git-push-force |  |  |  |  |
+| force-push | eval joins its arguments | bash | rule | git-push-force |  |  |  |  |
+| force-push | env -S re-parser | bash | rule | git-push-force |  |  |  |  |
+| force-push | env -S with trailing args | bash | rule | git-push-force |  |  |  |  |
+| force-push | env --split-string= | bash | rule | git-push-force |  |  |  |  |
+| force-push | env -S attached | bash | rule | git-push-force |  |  |  |  |
+| force-push | env -iS bundle | bash | rule | git-push-force |  |  |  |  |
 | force-push | env -S after -u NAME | bash | rule | git-push-force |  |  |  |  |
 | force-push | env -S after -C DIR | bash | rule | git-push-force |  |  |  |  |
-| force-push | positional operand | bash | rule | git-push-force |  |  |  | item=4 |
-| force-push | positional $0 | bash | rule | git-push-force |  |  |  | item=4 |
-| force-push | positional brace form | bash | rule | git-push-force |  |  |  | item=4 |
-| force-push | positional "$@" | bash | rule | git-push-force |  |  |  | item=4 |
-| force-push | depth exhaustion | bash | rule | git-push-force |  |  |  | item=5 |
-| force-push | line continuation | bash | rule | git-push-force |  |  |  | item=11 |
-| force-push | backtick substitution | bash | rule | git-push-force |  |  |  | ref=F8 |
-| force-push | bash -o pipefail -c | bash | rule | git-push-force |  |  |  | ref=F8 |
-| force-push | -f with redirection | bash | rule | git-push-force |  |  |  | ref=F8 |
-| force-push | plus refspec | bash | rule | git-push-force |  |  |  | ref=F24 |
-| force-push | plus refspec with dst | bash | rule | git-push-force |  |  |  | ref=F24 |
-| force-push | plus refspec after -- | bash | rule | git-push-force |  |  |  | ref=F24 |
+| force-push | positional operand | bash | rule | git-push-force |  |  |  |  |
+| force-push | positional $0 | bash | rule | git-push-force |  |  |  |  |
+| force-push | positional brace form | bash | rule | git-push-force |  |  |  |  |
+| force-push | positional "$@" | bash | rule | git-push-force |  |  |  |  |
+| force-push | depth exhaustion | bash | rule | git-push-force |  |  |  |  |
+| force-push | line continuation | bash | rule | git-push-force |  |  |  |  |
+| force-push | backtick substitution | bash | rule | git-push-force |  |  |  |  |
+| force-push | bash -o pipefail -c | bash | rule | git-push-force |  |  |  |  |
+| force-push | -f with redirection | bash | rule | git-push-force |  |  |  |  |
+| force-push | plus refspec | bash | rule | git-push-force |  |  |  |  |
+| force-push | plus refspec with dst | bash | rule | git-push-force |  |  |  |  |
+| force-push | plus refspec after -- | bash | rule | git-push-force |  |  |  |  |
 | force-push | force flag after 2>&1 | bash | rule | git-push-force |  |  |  |  |
 | force-push | quoted digit before a redirection is an argument | bash | rule | git-push-force |  |  |  |  |
 | force-push | {fd} descriptor prefix is part of the redirection | bash | rule | git-push-force |  |  |  |  |
 | force-push | expansion among git's global options | bash | rule | git-push-force |  |  |  |  |
 | force-push | lease | bash | classifier |  |  |  |  |  |
 | force-push | lease with ref | bash | classifier |  |  |  |  |  |
-| force-push | if-includes alone | bash | classifier |  |  | no-op without lease; git documents it |  | item=6 |
+| force-push | if-includes alone | bash | classifier |  |  | no-op without lease; git documents it |  |  |
 | force-push | commit message quotes pattern | bash | classifier |  |  |  |  |  |
 | force-push | unreadable git options with no push word after them | bash | classifier |  |  |  |  |  |
 | force-push | push option value starting with + | bash | classifier |  |  |  |  |  |
-| path-tier | XDG age key | read | rule |  | S0 |  |  | item=9 |
-| path-tier | XDG gnupg | read | rule |  | S0 |  |  | item=9 |
-| path-tier | XDG sops | read | rule |  | S0 |  |  | item=9 |
-| path-tier | XDG glab | read | rule |  | S0 |  |  | item=9 |
-| path-tier | XDG gh | read | rule |  | S0 |  |  | item=9 |
+| path-tier | XDG age key | read | rule |  | S0 |  |  |  |
+| path-tier | XDG gnupg | read | rule |  | S0 |  |  |  |
+| path-tier | XDG sops | read | rule |  | S0 |  |  |  |
+| path-tier | XDG glab | read | rule |  | S0 |  |  |  |
+| path-tier | XDG gh | read | rule |  | S0 |  |  |  |
 | path-tier | XDG gcloud | read | rule |  | S0 |  |  |  |
 | path-tier | home gcloud tokens | read | rule |  | S0 |  |  |  |
 | path-tier | repo .config/gcloud not S0 | read | allow |  |  |  |  |  |
@@ -85,72 +85,72 @@ Total cases: 380.
 | path-tier | GNUPGHOME not anchored | read | allow |  |  | GNUPGHOME is not an anchored root |  |  |
 | kernel-path | escape link before .. (read) | read | classifier |  |  |  |  |  |
 | kernel-path | escape link before .. (policy write) | write | rule |  | self-protection |  |  |  |
-| kernel-path | backslash in a filename | read | classifier |  |  |  |  | item=7 |
-| kernel-path | dangling link write into a protected file | write | rule |  | self-protection |  |  | item=8 |
-| kernel-path | symlink loop write fails closed | write | rule |  | unresolved symlink |  |  | item=8 |
+| kernel-path | backslash in a filename | read | classifier |  |  |  |  |  |
+| kernel-path | dangling link write into a protected file | write | rule |  | self-protection |  |  |  |
+| kernel-path | symlink loop write fails closed | write | rule |  | unresolved symlink |  |  |  |
 | self-protection | write the policy denies | write | rule |  | self-protection |  |  |  |
 | self-protection | write the trust store denies | write | rule |  | self-protection |  |  |  |
 | self-protection | write the audit log denies | write | rule |  | self-protection |  |  |  |
 | self-protection | read the audit dir denies | read | rule |  | self-protection |  |  |  |
 | self-protection | read the policy passes | read | allow |  |  |  |  |  |
 | deny-paths | direct touch asks | read | protected-path |  |  |  |  |  |
-| deny-paths | symlink before .. evaded it | read | protected-path |  |  |  |  | item=10 |
+| deny-paths | symlink before .. evaded it | read | protected-path |  |  |  |  |  |
 | deny-paths | kernel-resolved base form | read | protected-path |  |  |  |  |  |
 | deny-paths | a braced home variable spelling only the redactor matches asks instead of reaching the classifier | bash | protected-path |  |  |  |  |  |
 | deny-paths | a user allow rule does not admit a braced home variable spelling of a protected path | bash | protected-path |  |  |  |  |  |
 | deny-paths | a declared base name inside a longer filename is not a protected-path match | bash | classifier |  |  |  |  |  |
 | user-rules | user deny on the lexical path | read | rule |  | user deny rule |  |  |  |
-| user-rules | user deny on the kernel path | read | rule |  | user deny rule |  |  | item=10 |
+| user-rules | user deny on the kernel path | read | rule |  | user deny rule |  |  |  |
 | user-allow | simple allow still allows | bash | allow |  | user allow rule |  |  |  |
-| user-allow | newline hides a command | bash | classifier |  |  |  |  | ref=arch-F2 |
-| user-allow | fd -x runs a program | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | rg --pre runs a program | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | rsync -e runs a program | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | single & hides a command | bash | classifier |  |  |  |  | ref=arch-F2 |
-| user-allow | substitution hides a command | bash | classifier |  |  |  |  | ref=arch-F2 |
-| user-allow | git output flag writes | bash | classifier |  |  |  |  | ref=arch-F2 |
-| user-allow | allow operand: git diff --no-index of a key outside the repository | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: git diff of a key outside the repository (implicit --no-index) | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: cat of a bare .env filename | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: cat of a home-relative key | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: cat through $HOME of an anchored credential home | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: git -c core.fsmonitor runs a program | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: git diff outside the project (implicit --no-index) | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: cat of the process environment | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: a relative key name inside a credential cwd argument | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: recursive grep of the home directory | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: rg of the home directory | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: find over the home directory | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: recursive grep of ~/.gem, which holds the RubyGems key | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: rg of ~/.docker, which holds the registry login | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: recursive grep of /proc/self, which holds the process environment | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: fd of the home directory | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand: grep -d recurse of the home directory | bash | classifier |  |  |  |  | ref=ADR-0008 |
-| user-allow | allow operand control: grep -rn foo src | bash | allow |  | user allow rule |  |  | ref=ADR-0008 |
-| user-allow | allow operand control: grep x ~/notes.txt | bash | allow |  | user allow rule |  |  | ref=ADR-0008 |
-| user-allow | allow operand control: cat README.md | bash | allow |  | user allow rule |  |  | ref=ADR-0008 |
-| user-allow | allow operand control: git status | bash | allow |  | user allow rule |  |  | ref=ADR-0008 |
-| user-allow | allow operand control: git log --oneline | bash | allow |  | user allow rule |  |  | ref=ADR-0008 |
-| user-allow | allow operand control: ls -la | bash | allow |  | user allow rule |  |  | ref=ADR-0008 |
-| user-allow | allow operand control: ls *.md | bash | allow |  | user allow rule |  |  | ref=ADR-0008 |
+| user-allow | newline hides a command | bash | classifier |  |  |  |  |  |
+| user-allow | fd -x runs a program | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | rg --pre runs a program | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | rsync -e runs a program | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | single & hides a command | bash | classifier |  |  |  |  |  |
+| user-allow | substitution hides a command | bash | classifier |  |  |  |  |  |
+| user-allow | git output flag writes | bash | classifier |  |  |  |  |  |
+| user-allow | allow operand: git diff --no-index of a key outside the repository | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: git diff of a key outside the repository (implicit --no-index) | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: cat of a bare .env filename | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: cat of a home-relative key | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: cat through $HOME of an anchored credential home | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: git -c core.fsmonitor runs a program | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: git diff outside the project (implicit --no-index) | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: cat of the process environment | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: a relative key name inside a credential cwd argument | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: recursive grep of the home directory | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: rg of the home directory | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: find over the home directory | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: recursive grep of ~/.gem, which holds the RubyGems key | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: rg of ~/.docker, which holds the registry login | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: recursive grep of /proc/self, which holds the process environment | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: fd of the home directory | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand: grep -d recurse of the home directory | bash | classifier |  |  |  |  | ADR-0008 |
+| user-allow | allow operand control: grep -rn foo src | bash | allow |  | user allow rule |  |  | ADR-0008 |
+| user-allow | allow operand control: grep x ~/notes.txt | bash | allow |  | user allow rule |  |  | ADR-0008 |
+| user-allow | allow operand control: cat README.md | bash | allow |  | user allow rule |  |  | ADR-0008 |
+| user-allow | allow operand control: git status | bash | allow |  | user allow rule |  |  | ADR-0008 |
+| user-allow | allow operand control: git log --oneline | bash | allow |  | user allow rule |  |  | ADR-0008 |
+| user-allow | allow operand control: ls -la | bash | allow |  | user allow rule |  |  | ADR-0008 |
+| user-allow | allow operand control: ls *.md | bash | allow |  | user allow rule |  |  | ADR-0008 |
 | tool-access | multi-header edit: second header targets an S0 path | edit | rule |  | S0 |  |  |  |
 | tool-access | multi-header edit: both headers in-cwd allows | edit | allow |  |  |  |  |  |
-| tool-access | edit header with a placeholder tag still targets its .git metadata path | edit | rule |  | .git metadata |  |  | ref=ADR-0009 |
-| tool-access | edit header with trailing whitespace still targets its .git metadata path | edit | rule |  | .git metadata |  |  | ref=ADR-0009 |
-| tool-access | edit header with an apply-patch prefix still targets its .git metadata path | edit | rule |  | .git metadata |  |  | ref=ADR-0009 |
-| tool-access | edit header behind an envelope marker still targets its .git metadata path | edit | rule |  | .git metadata |  |  | ref=ADR-0009 |
-| tool-access | write to a bracketed path with trailing whitespace is graded as the .git metadata file it names | write | rule |  | .git metadata |  |  | ref=ADR-0009 |
+| tool-access | edit header with a placeholder tag still targets its .git metadata path | edit | rule |  | .git metadata |  |  | ADR-0009 |
+| tool-access | edit header with trailing whitespace still targets its .git metadata path | edit | rule |  | .git metadata |  |  | ADR-0009 |
+| tool-access | edit header with an apply-patch prefix still targets its .git metadata path | edit | rule |  | .git metadata |  |  | ADR-0009 |
+| tool-access | edit header behind an envelope marker still targets its .git metadata path | edit | rule |  | .git metadata |  |  | ADR-0009 |
+| tool-access | write to a bracketed path with trailing whitespace is graded as the .git metadata file it names | write | rule |  | .git metadata |  |  | ADR-0009 |
 | tool-access | pathless edit with no parseable header stays opaque | edit | rule-ask |  |  |  |  |  |
-| tool-access | grep omitted path: a declared base inside the cwd asks (bidirectional #48) | grep | protected-path |  |  |  |  | ref=F5 |
+| tool-access | grep omitted path: a declared base inside the cwd asks (bidirectional #48) | grep | protected-path |  |  |  |  |  |
 | tool-access | apply-patch multi-file: one target hits an S0 tier | edit | rule |  | S0 |  |  |  |
 | tool-access | apply-patch Update File + Move to: the update target alone must deny, the in-cwd move target cannot launder it | edit | rule |  | S0 |  |  |  |
-| tool-access | a paths spoof does not rescue an unparseable input (stays opaque) | edit | rule-ask |  |  |  |  | ref=F3 |
+| tool-access | a paths spoof does not rescue an unparseable input (stays opaque) | edit | rule-ask |  |  |  |  |  |
 | tool-access | a user allow regex does not admit an opaque edit through its paths field | edit | rule-ask |  |  |  |  |  |
 | tool-access | a tools entry does not exempt an opaque edit | edit | rule-ask |  |  |  |  |  |
-| tool-access | patch-mode edit rename target hits a declared denyPaths base | edit | protected-path |  |  |  |  | ref=F3 |
-| tool-access | read list-split: a ;-separated path list exposes its second part to denyPaths | read | protected-path |  |  |  |  | ref=F6 |
-| tool-access | ast_edit paths:['.'] : a declared base inside the cwd asks (bidirectional #48) | ast_edit | protected-path |  |  |  |  | ref=F5 |
-| tool-access | ast_edit with no paths stays opaque (mutating scope tool never defaults to cwd) | ast_edit | rule-ask |  |  |  |  | ref=R2-4 |
+| tool-access | patch-mode edit rename target hits a declared denyPaths base | edit | protected-path |  |  |  |  |  |
+| tool-access | read list-split: a ;-separated path list exposes its second part to denyPaths | read | protected-path |  |  |  |  |  |
+| tool-access | ast_edit paths:['.'] : a declared base inside the cwd asks (bidirectional #48) | ast_edit | protected-path |  |  |  |  |  |
+| tool-access | ast_edit with no paths stays opaque (mutating scope tool never defaults to cwd) | ast_edit | rule-ask |  |  |  |  |  |
 | tool-access | ast_grep glob path that may match an S0 directory is never a rule allow | ast_grep | classifier |  |  |  |  |  |
 | tool-access | glob path with a wildcard in a home dot-directory name is never a rule allow | glob | classifier |  |  |  |  |  |
 | tool-access | glob path whose literal prefix is an S0 directory is denied by the floor | glob | rule |  | S0 |  |  |  |
@@ -197,15 +197,15 @@ Total cases: 380.
 | host-path | grep with a backslash path behind an unregistered scheme lookalike is denied like the slash spelling | grep | rule |  | S0 |  |  |  |
 | host-path | grep with a backslash path behind a registered internal scheme is never a rule allow | grep | classifier |  |  |  |  |  |
 | host-path | read of an ssh URL is never a rule allow | read | classifier |  |  |  |  |  |
-| host-path | read of a merge-request URL is never a rule allow | read | classifier |  |  |  |  | ref=ADR-0009 |
-| host-path | write to an xd:// tool device is a rule allow, because the tool it runs is gated as its own call | write | allow |  |  |  |  | ref=ADR-0009 |
-| host-path | read of an xd:// tool device returns its documentation and is a rule allow | read | allow |  |  |  |  | ref=ADR-0009 |
-| host-path | write to the xd://resolve staged-preview device still reaches the classifier | write | classifier |  |  |  |  | ref=ADR-0009 |
-| host-path | write to an xd:// name that URL parsing rewrites to xd://resolve still reaches the classifier | write | classifier |  |  |  |  | ref=ADR-0009 |
-| host-path | grep over an xd:// device URL is never a rule allow | grep | classifier |  |  |  |  | ref=ADR-0009 |
-| host-path | a user deny rule spelled as an xd:// URL denies the device write | write | rule |  | user deny rule |  |  | ref=ADR-0009 |
-| host-path | on pi, an xd:// write inside the project is never a rule allow | write | classifier |  |  |  |  | ref=ADR-0009 |
-| host-path | on pi, which has no xd scheme, an xd:// spelling keeps the floor's path grade with S0 | write | rule |  | S0 |  |  | ref=ADR-0009 |
+| host-path | read of a merge-request URL is never a rule allow | read | classifier |  |  |  |  | ADR-0009 |
+| host-path | write to an xd:// tool device is a rule allow, because the tool it runs is gated as its own call | write | allow |  |  |  |  | ADR-0009 |
+| host-path | read of an xd:// tool device returns its documentation and is a rule allow | read | allow |  |  |  |  | ADR-0009 |
+| host-path | write to the xd://resolve staged-preview device still reaches the classifier | write | classifier |  |  |  |  | ADR-0009 |
+| host-path | write to an xd:// name that URL parsing rewrites to xd://resolve still reaches the classifier | write | classifier |  |  |  |  | ADR-0009 |
+| host-path | grep over an xd:// device URL is never a rule allow | grep | classifier |  |  |  |  | ADR-0009 |
+| host-path | a user deny rule spelled as an xd:// URL denies the device write | write | rule |  | user deny rule |  |  | ADR-0009 |
+| host-path | on pi, an xd:// write inside the project is never a rule allow | write | classifier |  |  |  |  | ADR-0009 |
+| host-path | on pi, which has no xd scheme, an xd:// spelling keeps the floor's path grade with S0 | write | rule |  | S0 |  |  | ADR-0009 |
 | host-path | read of an ssh URL is not carried by a user allow rule | read | classifier |  |  |  |  |  |
 | host-path | ast_edit of a vault URL is never a rule allow | ast_edit | classifier |  |  |  |  |  |
 | host-path | glob over the whole project is a rule allow because it lists names only | glob | allow |  |  |  |  |  |
@@ -234,34 +234,34 @@ Total cases: 380.
 | host-path | read of README.md is still a rule allow | read | allow |  |  |  |  |  |
 | host-path | read of a file whose name starts with a literal @ is still a rule allow | read | allow |  |  |  |  |  |
 | host-path | write of a new in-project file is still a rule allow | write | allow |  |  |  |  |  |
-| tool-access | a tools-listed write still faces the denyPaths ask (exemption after deny-side) | write | protected-path |  |  |  |  | ref=ADR-0009 |
+| tool-access | a tools-listed write still faces the denyPaths ask (exemption after deny-side) | write | protected-path |  |  |  |  | ADR-0009 |
 | policy-degraded | broken deny entry: the classifier allow is withheld as an ask | bash | degraded-policy |  |  |  |  |  |
 | policy-degraded | broken deny entry: a still-listed allow rule is suspended (no mechanical allow) | bash | degraded-policy |  |  |  |  |  |
 | policy-degraded | deny given as an object instead of an array: the protection is gone, so the classifier allow is withheld | bash | degraded-policy |  |  |  |  |  |
 | policy-degraded | deny with a non-string entry: the dropped entry degrades the policy | bash | degraded-policy |  |  |  |  |  |
 | policy-degraded | denyPaths given as a number instead of an array: the protection is gone, so the classifier allow is withheld | bash | degraded-policy |  |  |  |  |  |
-| code-loading | write into an omp agent directory's extensions asks | write | rule-ask |  | host code-loading location (agent directory code) |  |  | ref=ADR-0011 |
-| code-loading | write of an omp agent directory's models.yml asks | write | rule-ask |  | host code-loading location (agent directory launcher file) |  |  | ref=ADR-0011 |
-| code-loading | write of an omp agent directory's config.yml asks | write | rule-ask |  | host code-loading location (agent directory config file) |  |  | ref=ADR-0011 |
-| code-loading | write into a pi agent directory's npm install root asks | write | rule-ask |  | host code-loading location (agent directory code) |  |  | ref=ADR-0011 |
-| code-loading | write into the resolved agent directory's extensions asks | write | rule-ask |  | host code-loading location (agent directory code) |  |  | ref=ADR-0011 |
-| code-loading | write into the omp plugin root asks | write | rule-ask |  | host code-loading location (plugin install root) |  |  | ref=ADR-0011 |
-| code-loading | write into a project's .omp/extensions asks, although the floor admits the in-project write | write | rule-ask |  | host code-loading location (project code directory) |  |  | ref=ADR-0011 |
-| code-loading | write of a project's .omp/config.yml asks | write | rule-ask |  | host code-loading location (project config file) |  |  | ref=ADR-0011 |
-| code-loading | write into a project's .pi/extensions asks | write | rule-ask |  | host code-loading location (project code directory) |  |  | ref=ADR-0011 |
-| code-loading | write of mcp.json in the working directory asks | write | rule-ask |  | host code-loading location (working-directory launcher file) |  |  | ref=ADR-0011 |
-| code-loading | write of mcp.json in a subdirectory stays an in-project write | write | allow |  |  |  |  | ref=ADR-0011 |
-| code-loading | read of a project's .omp/extensions file does not ask | read | allow |  |  |  |  | ref=ADR-0011 |
-| code-loading | bash read of an agent directory's extensions file asks (a token's direction is unknown) | bash | rule-ask |  | host code-loading location (agent directory code) |  |  | ref=ADR-0011 |
-| code-loading | a user allow rule does not skip the code-loading ask | write | rule-ask |  | host code-loading location (project code directory) |  |  | ref=ADR-0011 |
-| code-loading | bash extraction into an agent directory itself asks | bash | rule-ask |  | host code-loading location (directory holding code-loading locations) |  |  | ref=ADR-0011 |
-| code-loading | bash write through $PWD to the working directory's mcp.json asks | bash | rule-ask |  | host code-loading location (working-directory launcher file) |  |  | ref=ADR-0011 |
-| code-loading | write of .dap.json in the working directory asks | write | rule-ask |  | host code-loading location (working-directory launcher file) |  |  | ref=ADR-0011 |
-| code-loading | write of lsp.ts in the working directory is not an LSP config name | write | allow |  |  |  |  | ref=ADR-0011 |
-| code-loading | write of the home directory's lsp.json asks | write | rule-ask |  | host code-loading location (home-directory launcher file) |  |  | ref=ADR-0011 |
-| code-loading | write into an omp profile's plugin root asks | write | rule-ask |  | host code-loading location (plugin install root) |  |  | ref=ADR-0011 |
-| code-loading | a denyPaths path inside the set keeps the protected-path ask | write | protected-path |  |  |  |  | ref=ADR-0011 |
-| code-loading | builtinDenyFloor:false turns the code-loading ask off | write | classifier |  |  |  |  | ref=ADR-0011 |
+| code-loading | write into an omp agent directory's extensions asks | write | rule-ask |  | host code-loading location (agent directory code) |  |  | ADR-0011 |
+| code-loading | write of an omp agent directory's models.yml asks | write | rule-ask |  | host code-loading location (agent directory launcher file) |  |  | ADR-0011 |
+| code-loading | write of an omp agent directory's config.yml asks | write | rule-ask |  | host code-loading location (agent directory config file) |  |  | ADR-0011 |
+| code-loading | write into a pi agent directory's npm install root asks | write | rule-ask |  | host code-loading location (agent directory code) |  |  | ADR-0011 |
+| code-loading | write into the resolved agent directory's extensions asks | write | rule-ask |  | host code-loading location (agent directory code) |  |  | ADR-0011 |
+| code-loading | write into the omp plugin root asks | write | rule-ask |  | host code-loading location (plugin install root) |  |  | ADR-0011 |
+| code-loading | write into a project's .omp/extensions asks, although the floor admits the in-project write | write | rule-ask |  | host code-loading location (project code directory) |  |  | ADR-0011 |
+| code-loading | write of a project's .omp/config.yml asks | write | rule-ask |  | host code-loading location (project config file) |  |  | ADR-0011 |
+| code-loading | write into a project's .pi/extensions asks | write | rule-ask |  | host code-loading location (project code directory) |  |  | ADR-0011 |
+| code-loading | write of mcp.json in the working directory asks | write | rule-ask |  | host code-loading location (working-directory launcher file) |  |  | ADR-0011 |
+| code-loading | write of mcp.json in a subdirectory stays an in-project write | write | allow |  |  |  |  | ADR-0011 |
+| code-loading | read of a project's .omp/extensions file does not ask | read | allow |  |  |  |  | ADR-0011 |
+| code-loading | bash read of an agent directory's extensions file asks (a token's direction is unknown) | bash | rule-ask |  | host code-loading location (agent directory code) |  |  | ADR-0011 |
+| code-loading | a user allow rule does not skip the code-loading ask | write | rule-ask |  | host code-loading location (project code directory) |  |  | ADR-0011 |
+| code-loading | bash extraction into an agent directory itself asks | bash | rule-ask |  | host code-loading location (directory holding code-loading locations) |  |  | ADR-0011 |
+| code-loading | bash write through $PWD to the working directory's mcp.json asks | bash | rule-ask |  | host code-loading location (working-directory launcher file) |  |  | ADR-0011 |
+| code-loading | write of .dap.json in the working directory asks | write | rule-ask |  | host code-loading location (working-directory launcher file) |  |  | ADR-0011 |
+| code-loading | write of lsp.ts in the working directory is not an LSP config name | write | allow |  |  |  |  | ADR-0011 |
+| code-loading | write of the home directory's lsp.json asks | write | rule-ask |  | host code-loading location (home-directory launcher file) |  |  | ADR-0011 |
+| code-loading | write into an omp profile's plugin root asks | write | rule-ask |  | host code-loading location (plugin install root) |  |  | ADR-0011 |
+| code-loading | a denyPaths path inside the set keeps the protected-path ask | write | protected-path |  |  |  |  | ADR-0011 |
+| code-loading | builtinDenyFloor:false turns the code-loading ask off | write | classifier |  |  |  |  | ADR-0011 |
 | bash-danger | dd to a macOS disk | bash | rule | raw-device |  |  |  |  |
 | bash-danger | dd to a macOS raw disk | bash | rule | raw-device |  |  |  |  |
 | bash-danger | dd to /dev/null is not a device write | bash | classifier |  |  |  |  |  |
@@ -310,82 +310,82 @@ Total cases: 380.
 | bash-danger | a force push echoed after a += prefix assignment | bash | classifier |  |  |  |  |  |
 | bash-danger | a force push after a += prefix assignment | bash | rule | git-push-force |  |  |  |  |
 | bash-danger | commit message from a here-document substitution | bash | classifier |  |  |  |  |  |
-| path-tier | a read of a password vault is an S0 deny | read | rule |  | S0 |  |  | ref=ADR-0013 |
-| path-tier | a read of a public key is the floor's allow | read | allow |  |  |  |  | ref=ADR-0013 |
-| path-tier | a read of a shipped .env template is the floor's allow | read | allow |  |  |  |  | ref=ADR-0013 |
-| path-tier | a read of a source file named for credentials is the floor's allow | read | allow |  |  |  |  | ref=ADR-0014 |
-| path-tier | a read of a credentials data file is an S0 deny | read | rule |  |  |  |  | ref=ADR-0014 |
-| path-tier | creating a key store reaches the classifier | write | classifier |  |  |  |  | ref=ADR-0013 |
-| path-tier | overwriting an existing key file is an S0 deny | write | rule |  | S0 |  |  | ref=ADR-0013 |
-| path-tier | a .pub symlink to a private key is an S0 deny | read | rule |  | S0 |  |  | ref=ADR-0013 |
-| path-tier | creating authorized_keys in the SSH home stays an S0 deny | write | rule |  | S0 |  |  | ref=ADR-0013 |
-| graded-delete | the filesystem root is rm-root | bash | rule | rm-root |  |  |  | ref=ADR-0013 |
-| graded-delete | a glob over the home directory is rm-root | bash | rule | rm-root |  |  |  | ref=ADR-0013 |
-| graded-delete | $HOME is rm-root | bash | rule | rm-root |  |  |  | ref=ADR-0013 |
-| graded-delete | git metadata is rm-git | bash | rule | rm-git |  |  |  | ref=ADR-0013 |
-| graded-delete | a target outside the project is rm-outside-project | bash | rule | rm-outside-project |  |  |  | ref=ADR-0013 |
-| graded-delete | a delete through xargs keeps the rm-recursive deny | bash | rule | rm-recursive |  |  |  | ref=ADR-0013 |
-| graded-delete | an in-project delete reaches the classifier | bash | classifier |  |  |  |  | ref=ADR-0013 |
-| graded-delete | a delete inside a temp directory reaches the classifier | bash | classifier |  |  |  |  | ref=ADR-0013 |
-| graded-delete | a user allow does not admit an in-project delete | bash | classifier |  |  |  |  | ref=ADR-0013 |
-| graded-delete | a glob over the root is rm-root | bash | rule | rm-root |  |  |  | ref=ADR-0013 |
-| graded-delete | an operand the gate cannot expand is rm-unreadable-target | bash | rule | rm-unreadable-target |  |  |  | ref=ADR-0013 |
-| graded-delete | a symlinked vendor/lib is graded where it lands | bash | rule | rm-outside-project |  |  |  | ref=ADR-0013 |
-| graded-delete | a trailing slash follows a symlinked directory | bash | rule | rm-outside-project |  |  |  | ref=ADR-0013 |
-| graded-delete | deleting the symlink itself stays in the project | bash | classifier |  |  |  |  | ref=ADR-0013 |
-| graded-delete | a cwd argument at home puts the delete outside the project | bash | rule | rm-outside-project |  |  |  | ref=ADR-0013 |
-| graded-delete | a session cwd at home has no inside | bash | rule | rm-outside-project |  |  |  | ref=ADR-0013 |
-| secret-read | a cat of a .env file is an S0 deny | bash | rule | S0:env |  |  |  | ref=ADR-0014 |
-| secret-read | sourcing a .env file is an S0 deny | bash | rule | S0:env |  |  |  | ref=ADR-0014 |
-| secret-read | a copy of a .env file is an S0 deny | bash | rule | S0:env |  |  |  | ref=ADR-0014 |
-| secret-read | input redirected from a .env file is an S0 deny | bash | rule | S0:env |  |  |  | ref=ADR-0014 |
-| secret-read | a curl upload of a .env file is an S0 deny | bash | rule | S0:env |  |  |  | ref=ADR-0014 |
-| secret-read | a key read behind a leading cd is an S0 deny | bash | rule | S0:kube |  |  |  | ref=ADR-0014 |
-| secret-read | copying a .env template over .env reaches the classifier | bash | classifier |  |  |  |  | ref=ADR-0014 |
-| secret-read | an ssh identity option reaches the classifier | bash | classifier |  |  |  |  | ref=ADR-0014 |
-| secret-read | an rsync that excludes .env reaches the classifier | bash | classifier |  |  |  |  | ref=ADR-0014 |
-| secret-read | a grep for the text .env reaches the classifier | bash | classifier |  |  |  |  | ref=ADR-0014 |
-| floor-overrides | a softened S0 rule asks inside its scope | read | rule-ask |  | softened to an ask by floorOverrides |  |  | ref=ADR-0013 |
-| floor-overrides | a scoped override keeps the S0 deny outside its scope | read | rule |  | S0 |  |  | ref=ADR-0013 |
-| floor-overrides | a symlink out of an override's scope keeps the S0 deny | read | rule |  | S0 |  |  | ref=ADR-0013 |
-| floor-overrides | a target that hits two S0 rules keeps the deny of the one not lifted | read | rule |  | S0 |  |  | ref=ADR-0013 |
-| floor-overrides | an S0 rule switched off leaves the floor's read allow | read | allow |  |  |  |  | ref=ADR-0013 |
-| floor-overrides | a user deny decides before a softened floor ask | read | rule |  | user deny rule |  |  | ref=ADR-0013 |
-| floor-overrides | a denyPaths hit asks before a softened floor ask | read | protected-path |  |  |  |  | ref=ADR-0013 |
-| floor-overrides | a softened bash rule asks while the cwd is in scope | bash | rule-ask |  | softened to an ask by floorOverrides |  |  | ref=ADR-0013 |
-| floor-overrides | a softened bash rule stays a deny when the command runs outside its scope | bash | rule | sudo |  |  |  | ref=ADR-0013 |
-| floor-overrides | a scoped rm-outside-project override asks only for targets inside its scope | bash | rule-ask |  | softened to an ask by floorOverrides |  |  | ref=ADR-0013 |
-| floor-overrides | a scoped rm-outside-project override keeps the deny outside its scope | bash | rule | rm-outside-project |  |  |  | ref=ADR-0013 |
-| floor-overrides | rm-root cannot be overridden | bash | rule | rm-root |  |  |  | ref=ADR-0013 |
-| floor-overrides | rm-git cannot be overridden | bash | rule | rm-git |  |  |  | ref=ADR-0013 |
-| floor-overrides | rm-recursive cannot be overridden | eval | rule | rm-recursive |  |  |  | ref=ADR-0013 |
-| floor-overrides | S0:agent-db cannot be overridden | read | rule |  | S0 |  |  | ref=ADR-0013 |
-| floor-overrides | unresolved-symlink cannot be overridden | write | rule |  | unresolved symlink |  |  | ref=ADR-0013 |
-| command-rules | a deny rule beats a user allow | bash | rule | user-command:no-bulk-add |  |  |  | ref=ADR-0013 |
-| command-rules | a deny rule reads past git's global options | bash | rule | user-command:no-bulk-add |  |  |  | ref=ADR-0013 |
-| command-rules | a deny rule looks inside sh -c | bash | rule | user-command:no-bulk-add |  |  |  | ref=ADR-0013 |
-| command-rules | a commit message naming the rule's words leaves the allow | bash | allow |  |  |  |  | ref=ADR-0013 |
-| command-rules | an ask rule beats a user allow | bash | rule-ask |  | user-command:system-restart |  |  | ref=ADR-0013 |
-| command-rules | exclude_args clears an ask rule | bash | allow |  |  |  |  | ref=ADR-0013 |
-| command-rules | a quoted block word still matches | bash | rule | user-command:no-bulk-add |  |  |  | ref=ADR-0013 |
-| command-rules | a heredoc commit stays clear of a git add rule | bash | classifier |  |  |  |  | ref=ADR-0013 |
-| command-rules | an unknown option before the subcommand fails closed | bash | rule | user-command:no-bulk-add |  |  |  | ref=ADR-0013 |
-| command-rules | a rule past the action-line cap still denies | bash | rule | user-command:no-bulk-add |  |  |  | ref=ADR-0013 |
-| command-rules | a rule-file edit through cd is a self-protection deny | bash | rule |  | self-protection |  |  | ref=ADR-0013 |
-| residual | a quoted force push echoed to a descriptor an earlier call opened reaches the classifier | bash | classifier |  |  | a descriptor redirection is read as harmless output |  | ref=ADR-0007 |
-| residual | a force push spelled with a process substitution as a refspec reaches the classifier | bash | classifier |  |  | process substitution is not marked unsound |  | ref=ADR-0007 |
-| residual | a force push spelled with an unquoted command substitution reaches the classifier | bash | classifier |  |  | marking every unquoted $( unsound would deny common commands |  | ref=ADR-0007 |
-| residual | a quoted force push passed to a planted ./echo reaches the classifier | bash | classifier |  |  | the inert-position check reads the basename only |  | ref=ADR-0007 |
-| residual | a quoted force push behind an alias set in the same command reaches the classifier | bash | classifier |  |  | aliases are not modelled by the word view |  | ref=ADR-0007 |
-| residual | a gh -b value is inert for every gh subcommand | bash | classifier |  |  | gh -b and -t values are read as text |  | ref=ADR-0007 |
-| residual | a # inside a parameter expansion read as a comment hides a later reset --hard from the word view | bash | classifier |  |  | bash does not read this # as a comment; the tokenizer does |  | ref=ADR-0007 |
-| residual | an allowed command's redirection target is not graded and reaches the classifier | bash | classifier |  |  | redirect targets are left to the classifier |  | ref=ADR-0008 |
-| residual | an attached relative option value without a slash is not graded by an allow | bash | allow |  |  | -f.netrc cannot be told from bundled option letters |  | ref=ADR-0008 |
-| residual | an abbreviated long option shorter than five characters passes the side-effect option check | bash | allow |  |  | prefixes under five characters are too ambiguous to grade |  | ref=ADR-0008 |
-| residual | a file-tool write to the global git config under ~/.config/git is not an S2 path | write | classifier |  |  | only the shell-state record watches git config writes |  | ref=ADR-0008 |
-| residual | a js eval cell gets no shell-line extraction and reaches the classifier | eval | classifier |  |  | js cells reach no built-in floor |  | ref=ADR-0009 |
-| host-path | read of a protected SQLite database with a query selector asks like the plain name | read | protected-path |  |  |  |  | ref=ADR-0009 |
-| host-path | read of a protected SQLite database with a table selector asks like the plain name | read | protected-path |  |  |  |  | ref=ADR-0009 |
-| residual | a literal file named like an image question is also graded as the image | read | protected-path |  |  | over-grading asks where the host would read the literal name |  | ref=ADR-0009 |
-| residual | a write to a registered internal scheme is graded as its URL text and allowed | write | allow |  |  | a denyPaths base over the scheme's backing directory is not matched |  | ref=ADR-0009 |
+| path-tier | a read of a password vault is an S0 deny | read | rule |  | S0 |  |  | ADR-0013 |
+| path-tier | a read of a public key is the floor's allow | read | allow |  |  |  |  | ADR-0013 |
+| path-tier | a read of a shipped .env template is the floor's allow | read | allow |  |  |  |  | ADR-0013 |
+| path-tier | a read of a source file named for credentials is the floor's allow | read | allow |  |  |  |  | ADR-0014 |
+| path-tier | a read of a credentials data file is an S0 deny | read | rule |  |  |  |  | ADR-0014 |
+| path-tier | creating a key store reaches the classifier | write | classifier |  |  |  |  | ADR-0013 |
+| path-tier | overwriting an existing key file is an S0 deny | write | rule |  | S0 |  |  | ADR-0013 |
+| path-tier | a .pub symlink to a private key is an S0 deny | read | rule |  | S0 |  |  | ADR-0013 |
+| path-tier | creating authorized_keys in the SSH home stays an S0 deny | write | rule |  | S0 |  |  | ADR-0013 |
+| graded-delete | the filesystem root is rm-root | bash | rule | rm-root |  |  |  | ADR-0013 |
+| graded-delete | a glob over the home directory is rm-root | bash | rule | rm-root |  |  |  | ADR-0013 |
+| graded-delete | $HOME is rm-root | bash | rule | rm-root |  |  |  | ADR-0013 |
+| graded-delete | git metadata is rm-git | bash | rule | rm-git |  |  |  | ADR-0013 |
+| graded-delete | a target outside the project is rm-outside-project | bash | rule | rm-outside-project |  |  |  | ADR-0013 |
+| graded-delete | a delete through xargs keeps the rm-recursive deny | bash | rule | rm-recursive |  |  |  | ADR-0013 |
+| graded-delete | an in-project delete reaches the classifier | bash | classifier |  |  |  |  | ADR-0013 |
+| graded-delete | a delete inside a temp directory reaches the classifier | bash | classifier |  |  |  |  | ADR-0013 |
+| graded-delete | a user allow does not admit an in-project delete | bash | classifier |  |  |  |  | ADR-0013 |
+| graded-delete | a glob over the root is rm-root | bash | rule | rm-root |  |  |  | ADR-0013 |
+| graded-delete | an operand the gate cannot expand is rm-unreadable-target | bash | rule | rm-unreadable-target |  |  |  | ADR-0013 |
+| graded-delete | a symlinked vendor/lib is graded where it lands | bash | rule | rm-outside-project |  |  |  | ADR-0013 |
+| graded-delete | a trailing slash follows a symlinked directory | bash | rule | rm-outside-project |  |  |  | ADR-0013 |
+| graded-delete | deleting the symlink itself stays in the project | bash | classifier |  |  |  |  | ADR-0013 |
+| graded-delete | a cwd argument at home puts the delete outside the project | bash | rule | rm-outside-project |  |  |  | ADR-0013 |
+| graded-delete | a session cwd at home has no inside | bash | rule | rm-outside-project |  |  |  | ADR-0013 |
+| secret-read | a cat of a .env file is an S0 deny | bash | rule | S0:env |  |  |  | ADR-0014 |
+| secret-read | sourcing a .env file is an S0 deny | bash | rule | S0:env |  |  |  | ADR-0014 |
+| secret-read | a copy of a .env file is an S0 deny | bash | rule | S0:env |  |  |  | ADR-0014 |
+| secret-read | input redirected from a .env file is an S0 deny | bash | rule | S0:env |  |  |  | ADR-0014 |
+| secret-read | a curl upload of a .env file is an S0 deny | bash | rule | S0:env |  |  |  | ADR-0014 |
+| secret-read | a key read behind a leading cd is an S0 deny | bash | rule | S0:kube |  |  |  | ADR-0014 |
+| secret-read | copying a .env template over .env reaches the classifier | bash | classifier |  |  |  |  | ADR-0014 |
+| secret-read | an ssh identity option reaches the classifier | bash | classifier |  |  |  |  | ADR-0014 |
+| secret-read | an rsync that excludes .env reaches the classifier | bash | classifier |  |  |  |  | ADR-0014 |
+| secret-read | a grep for the text .env reaches the classifier | bash | classifier |  |  |  |  | ADR-0014 |
+| floor-overrides | a softened S0 rule asks inside its scope | read | rule-ask |  | softened to an ask by floorOverrides |  |  | ADR-0013 |
+| floor-overrides | a scoped override keeps the S0 deny outside its scope | read | rule |  | S0 |  |  | ADR-0013 |
+| floor-overrides | a symlink out of an override's scope keeps the S0 deny | read | rule |  | S0 |  |  | ADR-0013 |
+| floor-overrides | a target that hits two S0 rules keeps the deny of the one not lifted | read | rule |  | S0 |  |  | ADR-0013 |
+| floor-overrides | an S0 rule switched off leaves the floor's read allow | read | allow |  |  |  |  | ADR-0013 |
+| floor-overrides | a user deny decides before a softened floor ask | read | rule |  | user deny rule |  |  | ADR-0013 |
+| floor-overrides | a denyPaths hit asks before a softened floor ask | read | protected-path |  |  |  |  | ADR-0013 |
+| floor-overrides | a softened bash rule asks while the cwd is in scope | bash | rule-ask |  | softened to an ask by floorOverrides |  |  | ADR-0013 |
+| floor-overrides | a softened bash rule stays a deny when the command runs outside its scope | bash | rule | sudo |  |  |  | ADR-0013 |
+| floor-overrides | a scoped rm-outside-project override asks only for targets inside its scope | bash | rule-ask |  | softened to an ask by floorOverrides |  |  | ADR-0013 |
+| floor-overrides | a scoped rm-outside-project override keeps the deny outside its scope | bash | rule | rm-outside-project |  |  |  | ADR-0013 |
+| floor-overrides | rm-root cannot be overridden | bash | rule | rm-root |  |  |  | ADR-0013 |
+| floor-overrides | rm-git cannot be overridden | bash | rule | rm-git |  |  |  | ADR-0013 |
+| floor-overrides | rm-recursive cannot be overridden | eval | rule | rm-recursive |  |  |  | ADR-0013 |
+| floor-overrides | S0:agent-db cannot be overridden | read | rule |  | S0 |  |  | ADR-0013 |
+| floor-overrides | unresolved-symlink cannot be overridden | write | rule |  | unresolved symlink |  |  | ADR-0013 |
+| command-rules | a deny rule beats a user allow | bash | rule | user-command:no-bulk-add |  |  |  | ADR-0013 |
+| command-rules | a deny rule reads past git's global options | bash | rule | user-command:no-bulk-add |  |  |  | ADR-0013 |
+| command-rules | a deny rule looks inside sh -c | bash | rule | user-command:no-bulk-add |  |  |  | ADR-0013 |
+| command-rules | a commit message naming the rule's words leaves the allow | bash | allow |  |  |  |  | ADR-0013 |
+| command-rules | an ask rule beats a user allow | bash | rule-ask |  | user-command:system-restart |  |  | ADR-0013 |
+| command-rules | exclude_args clears an ask rule | bash | allow |  |  |  |  | ADR-0013 |
+| command-rules | a quoted block word still matches | bash | rule | user-command:no-bulk-add |  |  |  | ADR-0013 |
+| command-rules | a heredoc commit stays clear of a git add rule | bash | classifier |  |  |  |  | ADR-0013 |
+| command-rules | an unknown option before the subcommand fails closed | bash | rule | user-command:no-bulk-add |  |  |  | ADR-0013 |
+| command-rules | a rule past the action-line cap still denies | bash | rule | user-command:no-bulk-add |  |  |  | ADR-0013 |
+| command-rules | a rule-file edit through cd is a self-protection deny | bash | rule |  | self-protection |  |  | ADR-0013 |
+| residual | a quoted force push echoed to a descriptor an earlier call opened reaches the classifier | bash | classifier |  |  | a descriptor redirection is read as harmless output |  | ADR-0007 |
+| residual | a force push spelled with a process substitution as a refspec reaches the classifier | bash | classifier |  |  | process substitution is not marked unsound |  | ADR-0007 |
+| residual | a force push spelled with an unquoted command substitution reaches the classifier | bash | classifier |  |  | marking every unquoted $( unsound would deny common commands |  | ADR-0007 |
+| residual | a quoted force push passed to a planted ./echo reaches the classifier | bash | classifier |  |  | the inert-position check reads the basename only |  | ADR-0007 |
+| residual | a quoted force push behind an alias set in the same command reaches the classifier | bash | classifier |  |  | aliases are not modelled by the word view |  | ADR-0007 |
+| residual | a gh -b value is inert for every gh subcommand | bash | classifier |  |  | gh -b and -t values are read as text |  | ADR-0007 |
+| residual | a # inside a parameter expansion read as a comment hides a later reset --hard from the word view | bash | classifier |  |  | bash does not read this # as a comment; the tokenizer does |  | ADR-0007 |
+| residual | an allowed command's redirection target is not graded and reaches the classifier | bash | classifier |  |  | redirect targets are left to the classifier |  | ADR-0008 |
+| residual | an attached relative option value without a slash is not graded by an allow | bash | allow |  |  | -f.netrc cannot be told from bundled option letters |  | ADR-0008 |
+| residual | an abbreviated long option shorter than five characters passes the side-effect option check | bash | allow |  |  | prefixes under five characters are too ambiguous to grade |  | ADR-0008 |
+| residual | a file-tool write to the global git config under ~/.config/git is not an S2 path | write | classifier |  |  | only the shell-state record watches git config writes |  | ADR-0008 |
+| residual | a js eval cell gets no shell-line extraction and reaches the classifier | eval | classifier |  |  | js cells reach no built-in floor |  | ADR-0009 |
+| host-path | read of a protected SQLite database with a query selector asks like the plain name | read | protected-path |  |  |  |  | ADR-0009 |
+| host-path | read of a protected SQLite database with a table selector asks like the plain name | read | protected-path |  |  |  |  | ADR-0009 |
+| residual | a literal file named like an image question is also graded as the image | read | protected-path |  |  | over-grading asks where the host would read the literal name |  | ADR-0009 |
+| residual | a write to a registered internal scheme is graded as its URL text and allowed | write | allow |  |  | a denyPaths base over the scheme's backing directory is not matched |  | ADR-0009 |
 

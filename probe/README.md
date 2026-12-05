@@ -58,10 +58,10 @@ reason is `rule <id>: <reason>`, so `ruleId: "git-push-force"` matches the force
 
 ## Open cases
 
-A case carrying `known: "open"` states the **desired** (post-fix) expectation and must fail today.
+A case carrying `known: "open"` states the **desired** expectation and must fail until the defect is fixed.
 The runner prints `~` for it, excludes it from the pass count, and **exits 1 if an open case
 passes** (`open case now passes — remove the marker`). Fixing a defect means removing its marker,
-not rewriting the case. Every case of an open item carries the marker and its `item` tag.
+not rewriting the case. A case's optional `ref` names the ADR (`ADR-0009`) or issue (`#83`) that decides it.
 
 ## Fixtures
 

@@ -47,20 +47,20 @@ export function rebuiltForms(abs: string): string[] {
 }
 
 /** Splitter for walk tails and readlink targets: on POSIX a backslash is a legal filename
- *  character (path-layer review item 7), so only `/` separates components; win32 treats both. */
+ *  character, so only `/` separates components; win32 treats both. */
 const SPLIT_PATH_SEPS = process.platform === "win32" ? /[\\/]+/ : /\/+/;
 
 /** Symlink-expansion budget for kernelWalk: a chain deeper than this is unresolvable, not walked. */
 const SYMLINK_HOP_BUDGET = 8;
 
-/** Kernel-faithful walk of a spelling a host may open verbatim (path-layer review item 4; items 7–8):
+/** Kernel-faithful walk of a spelling a host may open verbatim:
  *  symlinked components are resolved as the path descends and `..` applies to the already-resolved
  *  parent, unlike path.resolve's lexical collapse. omp's file tools return an *absolute* input to the
  *  filesystem verbatim (`resolveToCwd`: `isAbsolute ? expanded : path.resolve(cwd, expanded)`), so
  *  `link/../x` (link -> /) opens `/x` while path.resolve names `<dir>/x` — the floor must see the
  *  spelling the kernel would. The walk runs when the spelling contains `..` (what makes lexical
  *  collapse diverge) OR when the leaf itself is a symlink: a dangling or looping leaf has no
- *  realpath, so only readlink sees the file a later kernel open/create would touch (item 8; a
+ *  realpath, so only readlink sees the file a later kernel open/create would touch (a
  *  missing leaf fails the kernel call regardless — the lexical candidate is what the kernel sees).
  *  Per component: realpath success advances; on failure lstat decides — a symlink expands via
  *  readlink (`SYMLINK_HOP_BUDGET`; exceeding marks the spelling unresolved), an existing non-link
@@ -138,7 +138,7 @@ export function kernelForms(rawPath: string, cwd: string): string[] {
 	return resolved === null ? [] : rebuiltForms(resolved);
 }
 
-/** Kernel-true spelling only — the base tier for `denyPathForms` and user-rule targets (item 10):
+/** Kernel-true spelling only — the base tier for `denyPathForms` and user-rule targets:
  *  no ancestor rebuild (ADR-0002's no-rebuild rule is unchanged), and gated on `..` so a plain
  *  path token pays no syscall walk. Null when the spelling has no `..` (those spellings stay
  *  base tier) or the walk is skipped/unresolvable. */

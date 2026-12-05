@@ -42,7 +42,6 @@ points at nothing a year later.
 ## Sanctioned markers
 
 - `// ====` section banners mark the file's sections; the module split follows them.
-- `[pi-verdict local patch: …]` tags mark divergences from upstream `jesset/pi-verdict`.
 - An annotation names its exit: `TODO(#NN): …`, `TODO(TODO.md: <item title>): …`, or `HACK: … remove when …`.
 - Delete dead code outright; git keeps the history.
 
