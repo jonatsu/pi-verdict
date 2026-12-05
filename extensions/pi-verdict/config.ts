@@ -4,7 +4,7 @@ import { findProjectConfig, userConfigPath } from "./agent-dir.ts";
 import { type CommandRuleSet, loadCommandRules, NO_COMMAND_RULES } from "./command-rules.ts";
 import { type FloorOverrides, NO_OVERRIDES, parseFloorOverrides } from "./floor-overrides.ts";
 import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "./trust.ts";
-import { errorMessage, readJsonObject } from "./untyped.ts";
+import { errorMessage, isRecord, readJsonObject } from "./untyped.ts";
 
 // ============================================================================
 // User configuration: the `UserRules` schema, the config key table, the starter template, and `loadUserRules`
@@ -280,6 +280,12 @@ function readJsonFile(file: string): JsonFile {
 	} catch (err) {
 		return { ok: false, message: errorMessage(err) };
 	}
+}
+
+/** Names the JSON type of a parsed value for a load failure message. */
+function describeJsonKind(value: unknown): string {
+	if (value === null) return "null";
+	return Array.isArray(value) ? "an array" : `a ${typeof value}`;
 }
 
 /** Empty rules with the floor on and the degraded policy set: a config that cannot load never disables the gate. */
@@ -605,8 +611,11 @@ export function loadUserRules(agentDir: string, cwd: string | null = null, sessi
 		if (!fs.existsSync(file)) return { rules: EMPTY_RULES, skipped: [], shortcutWarning: null, project: null, degraded: false };
 		const parsed = readJsonFile(file);
 		if (!parsed.ok) return failedLoad(`config parse failed: ${parsed.message} — user rules not loaded (${file})`);
-		// Safe: every field is read as `unknown` and narrowed. A top level that is not an object reads every key as
-		// absent, except null, which throws in `Object.keys` below and lands in the catch.
+		// An array or a scalar carries none of the user's rules, so it is a failed load, not an empty config.
+		if (!isRecord(parsed.value)) {
+			return failedLoad(`config ${file}: top level must be a JSON object, found ${describeJsonKind(parsed.value)} — user rules not loaded`);
+		}
+		// Safe: the top level is an object, and every field is read as `unknown` and narrowed.
 		const raw = parsed.value as RawConfig;
 		const report = new LoadReport();
 		for (const key of Object.keys(raw)) {

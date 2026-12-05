@@ -134,6 +134,17 @@ describe("policyDegraded", () => {
 		}
 	});
 
+	test("a config whose top level is not an object is one failed load that degrades the policy (ADR-0010)", () => {
+		const file = path.join(TMP_AGENT, "config", "pi-verdict.json");
+		for (const cfg of [["^ls\\b"], "^ls", 7, true, null]) {
+			const r = reload(cfg as never);
+			expect(r.degraded, JSON.stringify(cfg)).toBe(true);
+			expect(r.skipped, JSON.stringify(cfg)).toHaveLength(1); // one note, not one unknown key per index
+			expect(r.skipped[0], JSON.stringify(cfg)).toContain(file);
+			expect(r.skipped[0], JSON.stringify(cfg)).toContain("top level must be a JSON object");
+		}
+	});
+
 	test("a single string is treated as a one-element list with a note and keeps its protection", async () => {
 		const cwd = makeTempDir(os.homedir(), ".pv-str-");
 		try {
