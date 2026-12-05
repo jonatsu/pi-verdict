@@ -34,7 +34,7 @@ flowchart TD
 
 The checks run in a fixed order, and the first one that decides wins. The gate's own files, dangerous commands and secret files come first, and the answer is deny. Your `deny` patterns follow. Next come the asks: paths you declared protected, and writes where the host loads code in later sessions. Then your `allow` patterns apply, and a read, or a write inside the project, that no rule objects to is allowed. Whatever is left is the gray zone, and a model classifier decides it. [docs/layers.md](docs/layers.md) has the exact order.
 
-The classifier reads the recent user messages and tool calls, with the action under review last. It does not read tool results or the agent's own commentary, and it never learns the text of a protected path. It answers allow, ask or deny. By default the classifier is the session's own model, and `--auto-mode-model provider/id` picks another one.
+The classifier reads the recent user messages and tool calls, with the action under review last. It does not read tool results or the agent's own commentary, and it never learns the text of a protected path. It answers allow, ask or deny. That excerpt goes to the classifier model's provider. By default the classifier is the session's own model, and `--auto-mode-model provider/id` picks another one.
 
 Failures never turn into an allow. A classifier error, a timeout or a malformed answer is a deny. With no UI to ask (`pi -p`, JSON or RPC mode), an ask becomes a deny. If your own config fails to load, the built-in floor stays on. The gate then withholds the model's allows and your `allow` patterns until you fix the file.
 
@@ -113,13 +113,15 @@ Edit the generated file in an editor outside the agent. The gate denies the agen
 
 ```json
 {
-  "allow": ["^ls\\b", "^git (status|log|diff)\\b"],
+  "allow": ["^ls\\b", "^git (status|log|diff)\\b", "^npm test$"],
   "deny": ["\\bdocker\\b"],
   "denyPaths": ["~/.ssh/", "~/Documents/private"]
 }
 ```
 
-`allow` and `deny` are lists of regular expressions. A `deny` match wins over an `allow` match, and both win over the classifier. An `allow` pattern admits one simple command. A command with `&&`, a redirect, or an operand that names a secret file goes to the classifier instead ([ADR-0008](docs/adr/0008-simple-command-allow.md)). `denyPaths` lists paths you protect: any call that touches one asks you, and the classifier only learns that protected paths exist.
+`allow` and `deny` are lists of regular expressions, matched against the whole command for a shell call and against the path for a file tool. With the example above, `npm test` runs without a model call. A `deny` match wins over an `allow` match, and both win over the classifier. An `allow` pattern admits one simple command. A command with `&&`, a redirect, or an operand that names a secret file goes to the classifier instead ([ADR-0008](docs/adr/0008-simple-command-allow.md)). `denyPaths` lists paths you protect: any call that touches one asks you, and the classifier only learns that protected paths exist.
+
+To stop a needless ask or a false deny from the classifier, add an `allow` pattern for that call. A built-in floor rule that gets in the way of one project can be lifted for that project's paths with [`floorOverrides`](docs/configuration.md#flooroverrides).
 
 A project can carry its own `.omp/pi-verdict.json` or `.pi/pi-verdict.json`. It applies only after you trust the project, and it can only tighten your rules. [docs/configuration.md](docs/configuration.md) lists every key, its default and the project rules.
 
