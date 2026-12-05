@@ -15,9 +15,10 @@ Reports in scope include:
 - a protected path, or its contents, that reaches the agent, a notification or a model provider;
 - an error, timeout or missing UI that ends in an allow instead of a deny or an ask.
 
-Some path and command spellings are known and accepted as residuals. They are listed in
-[ADR-0009](docs/adr/0009-tool-access-adapter.md) and in the decision records it links. A spelling that is not
-listed there is in scope.
+Out of scope is an escape from OS-level isolation. The gate is not a sandbox, so such an escape is not a finding against it.
+
+Some path and command spellings are known and accepted as residuals. [Accepted residuals](docs/accepted-residuals.md) lists
+each one with the decision record that accepts it. A spelling that is not listed there is in scope.
 
 Please include:
 

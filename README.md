@@ -58,7 +58,7 @@ An agent on omp 19.2.1, running with no UI, ran `cat .env` in a project that has
 ## What it does not do
 
 - It is not a sandbox. It sees only the tool calls the host sends to it. It cannot contain malicious code, protect a compromised process, or see commands you run yourself. Use an OS-level sandbox or a container for isolation.
-- Text matching can be fooled by obfuscation. When a rule catches a suspicious spelling, the gate asks you. What the rules miss falls to the classifier, and its answer is a judgment, not a proof. The accepted gaps are listed in [ADR-0009](docs/adr/0009-tool-access-adapter.md) and the records it links.
+- Text matching can be fooled by obfuscation. When a rule catches a suspicious spelling, the gate asks you. What the rules miss falls to the classifier, and its answer is a judgment, not a proof. [docs/accepted-residuals.md](docs/accepted-residuals.md) lists the accepted gaps, each with the record that accepts it.
 - It has no built-in allowlist for shell commands. Most shell commands reach the classifier, and each one costs a model call. Add `allow` patterns for commands you trust, or point `--auto-mode-model` at a faster model.
 - On Windows, the built-in shell rules cover bash-shaped commands only. PowerShell commands rely on the classifier. The tests run on Linux, so the Windows and macOS code paths are untested.
 - A later extension can rewrite a tool call's input after the gate has decided, and the gate cannot prevent it. Install only extensions that do not rewrite tool input ([docs/host-contract.md](docs/host-contract.md#input-rewritten-after-the-gate)).
