@@ -60,7 +60,7 @@ export function bindCompletion(
 
 // One bound completion per registry instance.
 const completionCache = new WeakMap<object, CompletionFn>();
-function completionFor(registry: { complete?: unknown }, compatLoader?: CompatLoader): CompletionFn {
+function cachedCompletion(registry: { complete?: unknown }, compatLoader?: CompatLoader): CompletionFn {
 	let fn = completionCache.get(registry);
 	if (!fn) {
 		fn = bindCompletion(registry, compatLoader);
@@ -79,7 +79,7 @@ type HostRegistry = { complete?: unknown; getApiKeyForProvider?: (provider: stri
  *  extensions register, so a jev model on omp is called through `streamDecisions` directly, with its key
  *  resolved on every call. pi dispatches jev through its registry and never takes this branch. */
 export function completionForHost(registry: HostRegistry, compatLoader?: CompatLoader): CompletionFn {
-	const generic = completionFor(registry, compatLoader);
+	const generic = cachedCompletion(registry, compatLoader);
 	const isOmpCompat = typeof registry.complete !== "function";
 	return async (m, c, o) => {
 		if (!isOmpCompat || m.provider !== JEV_PROVIDER_ID) return generic(m, c, o);

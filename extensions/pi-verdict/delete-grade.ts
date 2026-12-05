@@ -75,7 +75,7 @@ export function deleteGrader(ctx: DeleteContext): DeleteGrader {
 	return (deletes, command) => {
 		const g = grading(command, ctx, deletes.length);
 		const hits: GradedHit[] = [];
-		for (const word of deletes.flatMap(operandWords)) {
+		for (const word of deletes.flatMap(deleteOperands)) {
 			hits.push(...gradeOperand(word, g));
 			if (g.graded > MAX_GRADED_OPERANDS) return [hit("rm-unreadable-target", [])];
 		}
@@ -144,7 +144,7 @@ function wordChanges(command: string): number {
 }
 
 /** The operand words of one `rm`: every word after it that is not an option, and every word after `--`. */
-function operandWords(d: DeleteCommand): string[] {
+function deleteOperands(d: DeleteCommand): string[] {
 	const operands: string[] = [];
 	let optionsEnded = false;
 	for (const word of d.seg.slice(d.at + 1)) {

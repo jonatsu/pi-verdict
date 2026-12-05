@@ -204,7 +204,7 @@ function declaredBits(word: string, args: readonly string[]): number {
 }
 
 /** Returns the rows that one command text fires, read word by word. */
-function scanWords(words: readonly string[]): Fired {
+function firedByWords(words: readonly string[]): Fired {
 	const fired: Fired = { persistent: 0, current: 0 };
 	let start = 0;
 	for (let i = 0; i <= words.length; i++) {
@@ -293,7 +293,7 @@ function scan(command: string): Fired {
 	}
 	const text = withoutHereDocBodies(command);
 	const words = shellWords(text);
-	const fired = scanWords(words);
+	const fired = firedByWords(words);
 	if (words.length > 0 && hasUnsoundWord(words.slice(-1))) {
 		const bits = scanSubstrings(text);
 		fired.persistent |= bits;
