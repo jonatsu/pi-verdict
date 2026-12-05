@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import { agentDirPath, OWN_FILE_PATH } from "./agent-dir.ts";
 import { AuditLog } from "./audit.ts";
-import { type LoadedRules, loadUserRules, type UserRules } from "./config.ts";
+import { ensureStarterConfig, type LoadedRules, loadUserRules, type UserRules } from "./config.ts";
 import { anchorDenyPaths } from "./deny-paths.ts";
 import { FLOOR_RULE_IDS } from "./floor.ts";
 import { knownOverrides } from "./floor-overrides.ts";
@@ -104,11 +104,18 @@ export class SessionState {
 	constructor(agentDir: string = agentDirPath()) {
 		this.agentDir = agentDir;
 		this.protectedSet = buildProtectedSet(agentDir, OWN_FILE_PATH);
-		// `loadUserRules` resolves its own path, so the config comes from the global `agentDirPath()`, not `agentDir`.
-		const loaded = withKnownOverrides(loadUserRules());
+		const loaded = this.loadRules(null, null);
 		this.userRules = loaded.rules;
 		this.policyDegraded = loaded.degraded;
 		this.audit = this.makeAudit(this.userRules);
+	}
+
+	/** Loads the rules from this state's agent dir, then writes the starter config if none existed. The write comes
+	 *  second, so a first run still gets the empty rules, not the template's. */
+	private loadRules(cwd: string | null, sessionTrustedRoot: string | null): LoadedRules {
+		const loaded = loadUserRules(this.agentDir, cwd, sessionTrustedRoot);
+		ensureStarterConfig(this.agentDir);
+		return withKnownOverrides(loaded);
 	}
 
 	private makeAudit(rules: UserRules): AuditLog | null {
@@ -118,7 +125,7 @@ export class SessionState {
 	/** Reloads the user and trusted project rules and anchors `denyPaths` to `cwd` (ADR-0002); `/verdict` calls it after
 	 *  a config edit. Keeps the cascade statistics and verdict counts. */
 	reloadRules(cwd: string, sessionTrustedRoot: string | null = null): RulesLoadReport {
-		const { rules, ...report } = withKnownOverrides(loadUserRules(cwd, sessionTrustedRoot));
+		const { rules, ...report } = this.loadRules(cwd, sessionTrustedRoot);
 		this.userRules = rules;
 		this.policyDegraded = report.degraded;
 		this.denyPathBases = anchorDenyPaths(rules.denyPaths, cwd);

@@ -61,8 +61,8 @@ export function agentDirPath(): string {
 	return resolveAgentDir(OWN_FILE_PATH, os.homedir(), process.env.PI_CODING_AGENT_DIR);
 }
 
-export function userConfigPath(): string {
-	return path.join(agentDirPath(), "config", "pi-verdict.json");
+export function userConfigPath(agentDir: string = agentDirPath()): string {
+	return path.join(agentDir, "config", "pi-verdict.json");
 }
 
 /** The project directory name mirrors the host tree: ~/.omp/agent → ".omp", ~/.pi/agent → ".pi" */

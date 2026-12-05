@@ -1,14 +1,14 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { agentDirPath, findProjectConfig, userConfigPath } from "./agent-dir.ts";
+import { findProjectConfig, userConfigPath } from "./agent-dir.ts";
 import { type CommandRuleSet, loadCommandRules, NO_COMMAND_RULES } from "./command-rules.ts";
 import { type FloorOverrides, NO_OVERRIDES, parseFloorOverrides } from "./floor-overrides.ts";
 import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "./trust.ts";
 
 // ============================================================================
-// User configuration: the `UserRules` schema, the starter template, and `loadUserRules`
+// User configuration: the `UserRules` schema, the config key table, the starter template, and `loadUserRules`
 //
-// `loadUserRules` reads <agentDir>/config/pi-verdict.json (agentDir honors PI_CODING_AGENT_DIR) and, when the
+// `loadUserRules` reads <agentDir>/config/pi-verdict.json (the caller passes the agent dir) and, when the
 // project is trusted, narrows it with the project override (ADR-0006). Match targets: bash/powershell = the
 // full command string; file tools = the parsed absolute path. Tools outside those families (MCP and custom tools)
 // go to the classifier unless `tools` names them exactly; a match allows directly, bypassing the classifier.
@@ -113,31 +113,6 @@ export interface UserRules {
 	footer: "full" | "compact" | "off";
 }
 
-export const EMPTY_RULES: Readonly<UserRules> = {
-	allow: [],
-	deny: [],
-	denyPaths: [],
-	tools: [],
-	builtinDenyFloor: true,
-	floorOverrides: NO_OVERRIDES,
-	commandRules: NO_COMMAND_RULES,
-	gateOmpDir: false,
-	classifierModel: null,
-	explainGateModel: null,
-	explainGatePrompt: null,
-	toggleShortcut: DEFAULT_TOGGLE_SHORTCUT,
-	audit: false,
-	notifyAllows: false,
-	footer: "full",
-	classifierMinConfidence: null,
-	classifierFallbackModel: null,
-	classifierFallbackMode: "enforce",
-	subagentGate: "normal",
-	subagentAskTimeoutMs: 60_000,
-	autoDeny: true,
-	classifierRules: [],
-};
-
 /**
  * Starter `tools` allowlist written into the first-run config template (a pre-filled
  * user declaration, like the denyPaths starter list — existing configs are never
@@ -186,37 +161,81 @@ export const COVERAGE_SIGNAL_FIELD_TYPE: Record<(typeof COVERAGE_SIGNAL_FIELDS)[
 	content: "string",
 };
 
-export const USER_CONFIG_TEMPLATE = `${JSON.stringify(
-	{
-		_hint:
-			'pi-verdict user rules — full reference: https://github.com/jonatsu/pi-verdict/blob/main/docs/configuration.md. deny beats allow. denyPaths: protected paths, any touch asks for your confirmation (non-interactive degrades to deny); the pre-filled starter list is your declaration, edit or empty freely. builtinDenyFloor=false disables the built-in danger floor and the code-loading ask (writes where omp or pi loads code in later sessions ask for your confirmation) at your own risk. floorOverrides switches off ("off") or softens to a confirmation ("ask") one built-in floor rule by its id, optionally only under listed paths, e.g. {"S0:pem": {"action": "ask", "paths": ["~/src/project/test-keys"]}}; the rule ids are listed in the reference, and a project config cannot set it. commandRules: cc-safety-net rulebook rules matched on a command\'s words, with "action" "deny" (default) or "ask", e.g. {"name": "no-bulk-add", "command": "git", "subcommand": "add", "block_args": ["-A", "."], "reason": "Name the paths."}; an allow rule never overrides them. commandRuleFiles names rulebook.json files in <agentDir>/config/pi-verdict-rules/; check their fixtures with bun run rules-verify. gateOmpDir (default false; the self-protection layer over the gate\'s own files stays on regardless): true makes any read/write touching a .omp directory ask for your confirmation (non-interactive degrades to deny); false disables it; also togglable via /verdict. tools (the legacy key ignoreTools is accepted as a deprecated alias): exact names of non-path, non-command tools (e.g. todo, ask) that skip the classifier and are allowed directly; the pre-filled starter list holds only tools without side effects of their own, edit or empty freely. classifierModel pins the classifier (provider/id, e.g. zai/glm-5.3-flash; empty = session model). classifierFallbackModel (optional) adds a second-layer classifier consulted only when the first layer fails closed or, with the jev classifier, reports a confidence below classifierMinConfidence (0-100; null = off); mode enforce (default) lets the second layer adjudicate, shadow only records its opinion while the human decides. toggleShortcut sets the master-switch toggle key (null or empty disables). Changes apply to new sessions. autoDeny=false turns every auto-review deny (danger floor, deny rules, classifier) into a confirmation prompt; non-interactive sessions still deny. rules: free-text rules for the classifier (e.g. "npm install is expected in this repo"); they take precedence over its default criteria. explainGateModel (provider/id[:thinking]; empty = session model) and explainGatePrompt (empty = built-in default) configure the EXPLAIN-GATE role behind the Explain option of the confirmation dialog; it is never offered for protected-path or .omp asks. subagentGate (omp only: normal default / off / auto; off makes the gate inert in subagents) routes asks raised inside subagents to the root UI (normal) or straight to the second model (auto); unanswered within subagentAskTimeoutMs (default 60000) an ask is resolved by classifierFallbackModel, and only its explicit allow permits the call — set omp\'s extensionHandlers.toolCallTimeoutMs to at least subagentAskTimeoutMs + 60000. footer: "full" (Nerd Font powerline blocks, default) | "compact" (plain text) | "off" (no footer status).',
-		allow: ["^ls\\b"],
-		deny: [],
-		tools: DEFAULT_ALLOWED_TOOLS,
-		denyPaths: ["~/.ssh/", "~/.profile", "~/.gnupg", "~/.mc", "~/.zshrc", "~/.bashrc"],
-		builtinDenyFloor: true,
-		floorOverrides: {},
-		commandRules: [],
-		commandRuleFiles: [],
-		gateOmpDir: false,
-		autoDeny: true,
-		classifierModel: null,
-		explainGateModel: null,
-		explainGatePrompt: null,
-		toggleShortcut: DEFAULT_TOGGLE_SHORTCUT,
-		audit: false,
-		notifyAllows: false,
-		footer: "full",
-		classifierMinConfidence: null,
-		classifierFallbackModel: null,
-		classifierFallbackMode: "enforce",
-		subagentGate: "normal",
-		subagentAskTimeoutMs: 60000,
-		rules: [],
-	},
-	null,
-	2,
-)}\n`;
+/** The template's `_hint` text: a one-paragraph reference for the user editing the file. */
+const CONFIG_HINT =
+	'pi-verdict user rules — full reference: https://github.com/jonatsu/pi-verdict/blob/main/docs/configuration.md. deny beats allow. denyPaths: protected paths, any touch asks for your confirmation (non-interactive degrades to deny); the pre-filled starter list is your declaration, edit or empty freely. builtinDenyFloor=false disables the built-in danger floor and the code-loading ask (writes where omp or pi loads code in later sessions ask for your confirmation) at your own risk. floorOverrides switches off ("off") or softens to a confirmation ("ask") one built-in floor rule by its id, optionally only under listed paths, e.g. {"S0:pem": {"action": "ask", "paths": ["~/src/project/test-keys"]}}; the rule ids are listed in the reference, and a project config cannot set it. commandRules: cc-safety-net rulebook rules matched on a command\'s words, with "action" "deny" (default) or "ask", e.g. {"name": "no-bulk-add", "command": "git", "subcommand": "add", "block_args": ["-A", "."], "reason": "Name the paths."}; an allow rule never overrides them. commandRuleFiles names rulebook.json files in <agentDir>/config/pi-verdict-rules/; check their fixtures with bun run rules-verify. gateOmpDir (default false; the self-protection layer over the gate\'s own files stays on regardless): true makes any read/write touching a .omp directory ask for your confirmation (non-interactive degrades to deny); false disables it; also togglable via /verdict. tools (the legacy key ignoreTools is accepted as a deprecated alias): exact names of non-path, non-command tools (e.g. todo, ask) that skip the classifier and are allowed directly; the pre-filled starter list holds only tools without side effects of their own, edit or empty freely. classifierModel pins the classifier (provider/id, e.g. zai/glm-5.3-flash; empty = session model). classifierFallbackModel (optional) adds a second-layer classifier consulted only when the first layer fails closed or, with the jev classifier, reports a confidence below classifierMinConfidence (0-100; null = off); mode enforce (default) lets the second layer adjudicate, shadow only records its opinion while the human decides. toggleShortcut sets the master-switch toggle key (null or empty disables). Changes apply to new sessions. autoDeny=false turns every auto-review deny (danger floor, deny rules, classifier) into a confirmation prompt; non-interactive sessions still deny. rules: free-text rules for the classifier (e.g. "npm install is expected in this repo"); they take precedence over its default criteria. explainGateModel (provider/id[:thinking]; empty = session model) and explainGatePrompt (empty = built-in default) configure the EXPLAIN-GATE role behind the Explain option of the confirmation dialog; it is never offered for protected-path or .omp asks. subagentGate (omp only: normal default / off / auto; off makes the gate inert in subagents) routes asks raised inside subagents to the root UI (normal) or straight to the second model (auto); unanswered within subagentAskTimeoutMs (default 60000) an ask is resolved by classifierFallbackModel, and only its explicit allow permits the call — set omp\'s extensionHandlers.toolCallTimeoutMs to at least subagentAskTimeoutMs + 60000. footer: "full" (Nerd Font powerline blocks, default) | "compact" (plain text) | "off" (no footer status).';
+
+/** The `subagentAskTimeoutMs` default and the value a project may only raise from. */
+const DEFAULT_SUBAGENT_ASK_TIMEOUT_MS = 60_000;
+
+// ============================================================================
+// The config key table
+//
+// One row per key the user config may carry, in the order the starter template lists them. `KNOWN_USER_KEYS`,
+// `RawConfig`, `EMPTY_RULES` and `USER_CONFIG_TEMPLATE` all derive from it, so adding a key means one row here, a
+// `UserRules` field and its coercion in the loader. A `UserRules` field with no row fails the typecheck.
+// ============================================================================
+
+/** A key that loads into `UserRules[field]`. `empty` is the field's value with no config; `starter` is the value
+ *  the first-run template writes, and defaults to `empty`. */
+const rulesKey = <K extends string, F extends keyof UserRules>(key: K, field: F, empty: UserRules[F], starter: unknown = empty) => ({
+	key,
+	field,
+	empty,
+	starter,
+});
+
+/** A key the loader reads or warns about that has no `UserRules` field. An undefined `starter` keeps it out of the template. */
+const extraKey = <K extends string>(key: K, starter?: unknown) => ({ key, field: null, empty: undefined, starter });
+
+const CONFIG_KEYS = [
+	extraKey("_hint", CONFIG_HINT),
+	rulesKey("allow", "allow", [], ["^ls\\b"]),
+	rulesKey("deny", "deny", []),
+	rulesKey("tools", "tools", [], DEFAULT_ALLOWED_TOOLS),
+	rulesKey("denyPaths", "denyPaths", [], ["~/.ssh/", "~/.profile", "~/.gnupg", "~/.mc", "~/.zshrc", "~/.bashrc"]),
+	rulesKey("builtinDenyFloor", "builtinDenyFloor", true),
+	rulesKey("floorOverrides", "floorOverrides", NO_OVERRIDES, {}),
+	rulesKey("commandRules", "commandRules", NO_COMMAND_RULES, []),
+	extraKey("commandRuleFiles", []),
+	rulesKey("gateOmpDir", "gateOmpDir", false),
+	rulesKey("autoDeny", "autoDeny", true),
+	rulesKey("classifierModel", "classifierModel", null),
+	rulesKey("explainGateModel", "explainGateModel", null),
+	rulesKey("explainGatePrompt", "explainGatePrompt", null),
+	rulesKey("toggleShortcut", "toggleShortcut", DEFAULT_TOGGLE_SHORTCUT),
+	rulesKey("audit", "audit", false),
+	rulesKey("notifyAllows", "notifyAllows", false),
+	rulesKey("footer", "footer", "full"),
+	rulesKey("classifierMinConfidence", "classifierMinConfidence", null),
+	rulesKey("classifierFallbackModel", "classifierFallbackModel", null),
+	rulesKey("classifierFallbackMode", "classifierFallbackMode", "enforce"),
+	rulesKey("subagentGate", "subagentGate", "normal"),
+	rulesKey("subagentAskTimeoutMs", "subagentAskTimeoutMs", DEFAULT_SUBAGENT_ASK_TIMEOUT_MS),
+	rulesKey("rules", "classifierRules", []),
+	// Accepted but not written to the template: a deprecated alias of `tools` and a renamed key (both warn).
+	extraKey("ignoreTools"),
+	extraKey("classifierFallbackConfidence"),
+];
+
+type ConfigKey = (typeof CONFIG_KEYS)[number]["key"];
+type TableField<Row> = Row extends { field: infer F extends keyof UserRules } ? F : never;
+type AssertNever<_T extends never> = true;
+/** Fails the typecheck, naming the field, when `UserRules` has a field that no row loads. */
+type _EveryFieldHasARow = AssertNever<Exclude<keyof UserRules, TableField<(typeof CONFIG_KEYS)[number]>>>;
+
+/** The parsed config file: every key present or absent, every value unchecked. */
+type RawConfig = { [K in ConfigKey]?: unknown };
+
+/** Every key the user config may carry; anything else warns, because a typo in `deny` or `denyPaths` would
+ *  otherwise silently drop that protection. */
+const KNOWN_USER_KEYS: ReadonlySet<string> = new Set(CONFIG_KEYS.map((row) => row.key));
+
+export const EMPTY_RULES: Readonly<UserRules> =
+	// Safe: the rows cover every `UserRules` field (checked by `_EveryFieldHasARow`) and each `empty` is typed to its field.
+	Object.fromEntries(CONFIG_KEYS.flatMap((row) => (row.field === null ? [] : [[row.field, row.empty]]))) as unknown as UserRules;
+
+export const USER_CONFIG_TEMPLATE = `${JSON.stringify(Object.fromEntries(CONFIG_KEYS.map((row) => [row.key, row.starter])), null, 2)}\n`;
 
 export interface LoadedRules {
 	rules: UserRules;
@@ -227,6 +246,46 @@ export interface LoadedRules {
 	 *  parse or shape failure, or a skipped `deny` or `denyPaths` entry. While set, every model-originated allow
 	 *  becomes an ask (ADR-0010). */
 	degraded: boolean;
+}
+
+/** What one load reports besides the rules. `dropProtection` is the only way to set `degraded` (ADR-0010): it
+ *  covers a lost protection (a `deny` or `denyPaths` entry, a command rule, a trusted project override), never a
+ *  skipped `allow` entry, which cannot make the gate more permissive than it already is. */
+class LoadReport {
+	readonly skipped: string[] = [];
+	degraded = false;
+
+	note(message: string): void {
+		this.skipped.push(message);
+	}
+
+	dropProtection(message: string): void {
+		this.degraded = true;
+		this.skipped.push(message);
+	}
+
+	/** Notes `message`, as a lost protection when `degrades` is set. */
+	skip(message: string, degrades: boolean): void {
+		if (degrades) this.dropProtection(message);
+		else this.note(message);
+	}
+}
+
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+type JsonFile = { ok: true; value: unknown } | { ok: false; message: string };
+
+function readJsonFile(file: string): JsonFile {
+	try {
+		return { ok: true, value: JSON.parse(fs.readFileSync(file, "utf8")) };
+	} catch (err) {
+		return { ok: false, message: errorText(err) };
+	}
+}
+
+/** Empty rules with the floor on and the degraded policy set: a config that cannot load never disables the gate. */
+function failedLoad(message: string): LoadedRules {
+	return { rules: EMPTY_RULES, skipped: [message], shortcutWarning: null, project: null, degraded: true };
 }
 
 const stringList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -242,6 +301,10 @@ const coerceSingleStringLists = (obj: Record<string, unknown>, skipped: string[]
 		skipped.push(`${key}: ${JSON.stringify(v)} is a string, not a list — treated as a one-element list (${where})`);
 	}
 };
+
+const FALLBACK_MODES = ["shadow", "enforce"] as const;
+const FOOTER_STYLES = ["full", "compact", "off"] as const;
+const SUBAGENT_GATES = ["off", "normal", "auto"] as const;
 
 /** Union of two deny-side lists that keeps type-invalid values (a non-array, a non-string entry)
  *  in the result, so the loader's own checks still see and report them after a project merge. */
@@ -301,7 +364,7 @@ const PROJECT_OVERRIDE_DIRECTION: Record<string, ProjectOverrideNarrow> = {
 		narrowScalar("classifierFallbackMode", userVal, projVal, "shadow", skipped, pp),
 	subagentGate: (userVal, projVal, skipped, pp) => narrowScalar("subagentGate", userVal, projVal, "normal", skipped, pp),
 	subagentAskTimeoutMs: (userVal, projVal, skipped, pp) => {
-		const userEff = validSubagentAskTimeoutMs(userVal) ?? 60_000;
+		const userEff = validSubagentAskTimeoutMs(userVal) ?? DEFAULT_SUBAGENT_ASK_TIMEOUT_MS;
 		const projEff = validSubagentAskTimeoutMs(projVal);
 		if (projEff === userEff) return userVal; // an equal effective value changes nothing — no note
 		if (projEff !== null && projEff > userEff) return projEff;
@@ -310,293 +373,268 @@ const PROJECT_OVERRIDE_DIRECTION: Record<string, ProjectOverrideNarrow> = {
 	},
 };
 
-/** Every key the user config may carry; anything else warns — a typo in `deny`
- *  or `denyPaths` would otherwise silently drop that protection. */
-const KNOWN_USER_KEYS: Record<string, true> = {
-	allow: true,
-	deny: true,
-	denyPaths: true,
-	tools: true,
-	ignoreTools: true,
-	builtinDenyFloor: true,
-	floorOverrides: true,
-	commandRules: true,
-	commandRuleFiles: true,
-	gateOmpDir: true,
-	classifierModel: true,
-	explainGateModel: true,
-	explainGatePrompt: true,
-	toggleShortcut: true,
-	audit: true,
-	notifyAllows: true,
-	classifierFallbackModel: true,
-	classifierFallbackConfidence: true,
-	classifierMinConfidence: true,
-	classifierFallbackMode: true,
-	footer: true,
-	subagentGate: true,
-	subagentAskTimeoutMs: true,
-	autoDeny: true,
-	rules: true,
-	_hint: true,
-};
+// ============================================================================
+// Project override: the nearest trusted project config, narrowing only (ADR-0006)
+// ============================================================================
+
+interface ProjectOverlay {
+	/** The user's raw config, narrowed by the project's when that applied. */
+	raw: RawConfig;
+	project: LoadedRules["project"];
+	/** The project's `commandRules`, which load apart from the user's under project ids. */
+	commandRules: unknown;
+}
+
+/** Whether the project at `root` is trusted: a stored decision bound to the file's hash (a stale override
+ *  re-prompts instead of applying), or the root the user trusted for this session. */
+function isProjectTrusted(
+	root: string,
+	projectFile: string,
+	store: ReturnType<typeof readTrustStore>,
+	sessionTrustedRoot: string | null,
+): boolean {
+	return projectTrustState(root, projectFile, store) === "trusted" || (sessionTrustedRoot !== null && rootIn(root, [sessionTrustedRoot]));
+}
+
+/** Reads a trusted project config. A failure drops the override and degrades the policy (ADR-0010). */
+function readProjectConfig(projectFile: string, report: LoadReport): Record<string, unknown> | undefined {
+	const parsed = readJsonFile(projectFile);
+	if (!parsed.ok) {
+		report.dropProtection(`project config parse failed: ${parsed.message} — project overrides not loaded (${projectFile})`);
+		return undefined;
+	}
+	const value = parsed.value;
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		report.dropProtection(`project config ${projectFile}: top level must be a JSON object — project overrides not loaded`);
+		return undefined;
+	}
+	// Safe: a non-null, non-array object from JSON.parse is a plain JSON object.
+	return value as Record<string, unknown>;
+}
+
+/** Merges the project's keys over the user's through `PROJECT_OVERRIDE_DIRECTION`, so a key the table lacks is
+ *  ignored with a note. The classifier and EXPLAIN-GATE models are an egress channel and the free-text `rules` reach
+ *  the classifier prompt with "takes precedence" wording, so a project never steers them. */
+function narrowByProject(user: RawConfig, projectRaw: Record<string, unknown>, projectFile: string, report: LoadReport): RawConfig {
+	coerceSingleStringLists(projectRaw, report.skipped, projectFile);
+	const merged: Record<string, unknown> = { ...user };
+	for (const [key, value] of Object.entries(projectRaw)) {
+		const narrow = Object.hasOwn(PROJECT_OVERRIDE_DIRECTION, key) ? PROJECT_OVERRIDE_DIRECTION[key] : undefined;
+		if (!narrow) {
+			if (key !== "_hint") report.note(`${key}: not overridable per project — key ignored (${projectFile})`);
+			continue;
+		}
+		merged[key] = narrow(merged[key], value, report.skipped, projectFile);
+	}
+	return merged;
+}
+
+/** Applies the nearest project config when `cwd` is inside a trusted project. An untrusted or undecided project
+ *  is never parsed; the `session_start` prompt owns that notice. */
+function applyProjectOverride(
+	user: RawConfig,
+	where: { agentDir: string; cwd: string | null; sessionTrustedRoot: string | null },
+	report: LoadReport,
+): ProjectOverlay {
+	const projectFile = where.cwd === null ? null : findProjectConfig(where.cwd, where.agentDir);
+	if (!projectFile) return { raw: user, project: null, commandRules: undefined };
+	const root = projectRootOf(projectFile);
+	const store = readTrustStore();
+	if (store.error) report.note(store.error);
+	const trusted = isProjectTrusted(root, projectFile, store, where.sessionTrustedRoot);
+	const unapplied: ProjectOverlay = { raw: user, project: { path: projectFile, trusted, applied: false }, commandRules: undefined };
+	if (!trusted) return unapplied;
+	const projectRaw = readProjectConfig(projectFile, report);
+	if (projectRaw === undefined) return unapplied;
+	return {
+		raw: narrowByProject(user, projectRaw, projectFile, report),
+		project: { path: projectFile, trusted: true, applied: true },
+		commandRules: projectRaw.commandRules,
+	};
+}
+
+// ============================================================================
+// Coercion: each key's raw value becomes its `UserRules` field, or its default with a note
+// ============================================================================
+
+const trimmedOrNull = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/** Notes a present value that is not a list; `degrades` marks a list whose loss removes a protection. */
+function noteNotList(key: string, v: unknown, report: LoadReport, degrades = false): void {
+	if (v === undefined || v === null || Array.isArray(v)) return;
+	report.skip(`${key}: ${JSON.stringify(v)} (must be an array of strings)`, degrades);
+}
+
+/** The trimmed, non-blank string entries of a list; each other entry is noted, and a null entry drops silently. */
+function trimmedEntries(key: string, v: unknown, report: LoadReport, degrades = false): string[] {
+	return (Array.isArray(v) ? v : []).flatMap((x: unknown) => {
+		if (typeof x === "string" && x.trim()) return [x.trim()];
+		if (x !== undefined && x !== null) report.skip(`${key}: ${JSON.stringify(x)}`, degrades);
+		return [];
+	});
+}
+
+function trimmedList(key: string, v: unknown, report: LoadReport, degrades = false): string[] {
+	noteNotList(key, v, report, degrades);
+	return trimmedEntries(key, v, report, degrades);
+}
+
+/** The value when it is one of `allowed`, else `fallback`, noting a present value that is none of them. */
+function oneOf<T extends string>(key: string, v: unknown, allowed: readonly T[], fallback: T, report: LoadReport): T {
+	const hit = allowed.find((a) => a === v);
+	if (hit !== undefined) return hit;
+	if (v !== undefined) report.note(`${key}: ${JSON.stringify(v)}`);
+	return fallback;
+}
+
+function coerceMinConfidence(v: unknown, report: LoadReport): number | null {
+	if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100) return v;
+	if (v !== undefined && v !== null) report.note(`classifierMinConfidence: ${JSON.stringify(v)}`);
+	return null;
+}
+
+function coerceAskTimeout(v: unknown, report: LoadReport): number {
+	const valid = validSubagentAskTimeoutMs(v);
+	if (v !== undefined && valid === null) report.note(`subagentAskTimeoutMs: ${JSON.stringify(v)}`);
+	return valid ?? DEFAULT_SUBAGENT_ASK_TIMEOUT_MS;
+}
+
+type ListFields = "denyPaths" | "classifierRules" | "tools";
+
+/** `denyPaths` entries are plain paths, and a dropped one removes a protection (ADR-0010). */
+function coerceStringLists(raw: RawConfig, report: LoadReport): Pick<UserRules, ListFields> {
+	const denyPaths = trimmedList("denyPaths", raw.denyPaths, report, true);
+	const classifierRules = trimmedList("rules", raw.rules, report);
+	noteNotList("tools", raw.tools, report);
+	// `ignoreTools` is the pre-0.17 key name for `tools`; accepted so an unmigrated policy keeps its exemption
+	// instead of silently losing it. The canonical key wins on a duplicate name.
+	if (raw.ignoreTools !== undefined) report.note("ignoreTools: deprecated key name — use tools (accepted as an alias this session)");
+	const tools = [...new Set([...trimmedEntries("tools", raw.tools, report), ...trimmedEntries("ignoreTools", raw.ignoreTools, report)])];
+	return { denyPaths, classifierRules, tools };
+}
+
+type ScalarFields = Exclude<keyof UserRules, ListFields | "allow" | "deny" | "floorOverrides" | "commandRules">;
+
+/** The single-value keys. A wrong type falls back to the default with a note; a bad `toggleShortcut` also yields
+ *  the warning `session_start` shows. */
+function coerceScalars(raw: RawConfig, report: LoadReport): { rules: Pick<UserRules, ScalarFields>; shortcutWarning: string | null } {
+	const shortcut = resolveToggleShortcut(raw.toggleShortcut);
+	if (raw.classifierFallbackConfidence !== undefined)
+		report.note("classifierFallbackConfidence: renamed to classifierMinConfidence (0.11.0) — key ignored");
+	const rules = {
+		builtinDenyFloor: raw.builtinDenyFloor !== false,
+		gateOmpDir: raw.gateOmpDir === true,
+		autoDeny: raw.autoDeny !== false,
+		audit: raw.audit === true,
+		notifyAllows: raw.notifyAllows === true,
+		classifierModel: trimmedOrNull(raw.classifierModel),
+		explainGateModel: trimmedOrNull(raw.explainGateModel),
+		explainGatePrompt: trimmedOrNull(raw.explainGatePrompt),
+		classifierFallbackModel: trimmedOrNull(raw.classifierFallbackModel),
+		toggleShortcut: shortcut.key,
+		classifierMinConfidence: coerceMinConfidence(raw.classifierMinConfidence, report),
+		classifierFallbackMode: oneOf("classifierFallbackMode", raw.classifierFallbackMode, FALLBACK_MODES, "enforce", report),
+		footer: oneOf("footer", raw.footer, FOOTER_STYLES, "full", report),
+		subagentGate: oneOf("subagentGate", raw.subagentGate, SUBAGENT_GATES, "normal", report),
+		subagentAskTimeoutMs: coerceAskTimeout(raw.subagentAskTimeoutMs, report),
+	};
+	return { rules, shortcutWarning: shortcut.warning };
+}
+
+/** `floorOverrides` and the command rules. A broken override entry leaves its rule on, so it is named but never
+ *  degrades the policy; a skipped command rule silently removes a protection, as a skipped deny entry does (ADR-0010). */
+function coerceFloorAndCommands(
+	raw: RawConfig,
+	where: { file: string; agentDir: string; projectCommandRules: unknown },
+	report: LoadReport,
+): Pick<UserRules, "floorOverrides" | "commandRules"> {
+	const overrides = parseFloorOverrides(raw.floorOverrides);
+	for (const warning of overrides.warnings) report.note(`${warning} (${where.file})`);
+	const commands = loadCommandRules({
+		inline: raw.commandRules,
+		files: raw.commandRuleFiles,
+		project: where.projectCommandRules,
+		agentDir: where.agentDir,
+	});
+	for (const error of commands.errors) report.dropProtection(error);
+	return { floorOverrides: overrides.overrides, commandRules: commands.set };
+}
+
+/** Compiles a regex list, skipping each entry that is not a string or does not compile. `degrades` marks `deny`:
+ *  a dropped deny regex silently removes a protection (ADR-0010). */
+function compileRegexes(key: string, list: unknown, report: LoadReport, degrades: boolean): RegExp[] {
+	noteNotList(key, list, report, degrades);
+	return (Array.isArray(list) ? list : []).flatMap((src: unknown) => {
+		if (typeof src !== "string") {
+			report.skip(`${key}: ${JSON.stringify(src)}`, degrades);
+			return [];
+		}
+		try {
+			return [new RegExp(src)];
+		} catch {
+			report.skip(src, degrades);
+			return [];
+		}
+	});
+}
+
+/** Runs every key's coercion. The order fixes the order of the skip notes the user reads. */
+function coerceRules(
+	raw: RawConfig,
+	where: { file: string; agentDir: string; projectCommandRules: unknown },
+	report: LoadReport,
+): { rules: UserRules; shortcutWarning: string | null } {
+	const lists = coerceStringLists(raw, report);
+	const scalars = coerceScalars(raw, report);
+	const floorAndCommands = coerceFloorAndCommands(raw, where, report);
+	const allow = compileRegexes("allow", raw.allow, report, false);
+	const deny = compileRegexes("deny", raw.deny, report, true);
+	return { rules: { ...lists, ...scalars.rules, ...floorAndCommands, allow, deny }, shortcutWarning: scalars.shortcutWarning };
+}
+
+// ============================================================================
+// Loading
+// ============================================================================
 
 /**
- * Load user rules. On first run, create a commented template (only the ^ls\b example in allow is usable by default; the rest are explanatory placeholders);
- * if the config is missing/corrupt/has invalid fields, fall back to empty rules (safe default, does not fail); collect invalid regexes for reporting,
- * and collect invalid toggleShortcut warning text (emitted at session_start along with skipped regexes).
+ * Loads the user rules from `<agentDir>/config/pi-verdict.json` and, when `cwd` is in a trusted project, narrows
+ * them with that project's override (ADR-0006). Returns rules, the notes for `session_start`, and `degraded`
+ * (ADR-0010). Fails closed: a missing config gives empty rules, and an unreadable, malformed or unexpectedly failing
+ * one gives empty rules with the floor on and `degraded` set. It writes nothing; `ensureStarterConfig` creates the file.
  */
-export function loadUserRules(cwd: string | null = null, sessionTrustedRoot: string | null = null): LoadedRules {
+export function loadUserRules(agentDir: string, cwd: string | null = null, sessionTrustedRoot: string | null = null): LoadedRules {
 	try {
-		const p = userConfigPath();
-		if (!fs.existsSync(p)) {
-			try {
-				fs.mkdirSync(path.dirname(p), { recursive: true });
-				fs.writeFileSync(p, USER_CONFIG_TEMPLATE);
-			} catch {
-				/* Silently skip in read-only environments */
-			}
-			return { rules: EMPTY_RULES, skipped: [], shortcutWarning: null, project: null, degraded: false };
+		const file = userConfigPath(agentDir);
+		if (!fs.existsSync(file)) return { rules: EMPTY_RULES, skipped: [], shortcutWarning: null, project: null, degraded: false };
+		const parsed = readJsonFile(file);
+		if (!parsed.ok) return failedLoad(`config parse failed: ${parsed.message} — user rules not loaded (${file})`);
+		// Safe: every field is read as `unknown` and narrowed. A top level that is not an object reads every key as
+		// absent, except null, which throws in `Object.keys` below and lands in the catch.
+		const raw = parsed.value as RawConfig;
+		const report = new LoadReport();
+		for (const key of Object.keys(raw)) {
+			// An unrecognised key is a typo that would silently drop a protection: name it and the file, keep loading.
+			if (!KNOWN_USER_KEYS.has(key)) report.note(`unknown key: ${key} — ignored (${file})`);
 		}
-		let raw: {
-			allow?: unknown;
-			deny?: unknown;
-			denyPaths?: unknown;
-			tools?: unknown;
-			ignoreTools?: unknown;
-			builtinDenyFloor?: unknown;
-			floorOverrides?: unknown;
-			commandRules?: unknown;
-			commandRuleFiles?: unknown;
-			gateOmpDir?: unknown;
-			classifierModel?: unknown;
-			explainGateModel?: unknown;
-			explainGatePrompt?: unknown;
-			toggleShortcut?: unknown;
-			audit?: unknown;
-			notifyAllows?: unknown;
-			classifierFallbackModel?: unknown;
-			classifierFallbackConfidence?: unknown;
-			classifierMinConfidence?: unknown;
-			classifierFallbackMode?: unknown;
-			footer?: unknown;
-			subagentGate?: unknown;
-			subagentAskTimeoutMs?: unknown;
-			autoDeny?: unknown;
-			rules?: unknown;
-		};
-		try {
-			raw = JSON.parse(fs.readFileSync(p, "utf8")) as typeof raw;
-		} catch (err) {
-			// Invalid config never silently disables the gate (#25): a parse failure
-			// loads empty user rules (the floor stays on) and reports through the
-			// session_start skip channel, same as invalid regexes
-			return {
-				rules: EMPTY_RULES,
-				skipped: [`config parse failed: ${err instanceof Error ? err.message : String(err)} — user rules not loaded (${p})`],
-				shortcutWarning: null,
-				project: null,
-				degraded: true, // the user's own declarations are gone entirely (ADR-0010)
-			};
-		}
-		const skipped: string[] = [];
-		// Tracks the failure families that make policyDegraded true (ADR-0010)
-		let degraded = false;
-		// An unrecognised user-config key is a typo that would silently drop a
-		// protection — name it and the file, keep loading the rest.
-		for (const k of Object.keys(raw as Record<string, unknown>)) {
-			if (!Object.hasOwn(KNOWN_USER_KEYS, k)) skipped.push(`unknown key: ${k} — ignored (${p})`);
-		}
-		coerceSingleStringLists(raw as Record<string, unknown>, skipped, p);
-		// Merge the nearest trusted project's config over the global raw object, narrowing only (ADR-0006).
-		const agentDir = agentDirPath();
-		let project: LoadedRules["project"] = null;
-		let projectCommandRules: unknown;
-		const pp = cwd === null ? null : findProjectConfig(cwd, agentDir);
-		if (pp) {
-			const root = projectRootOf(pp);
-			const store = readTrustStore();
-			if (store.error) skipped.push(store.error);
-			// Hash-bound trust (ADR-0006): a stale override re-prompts instead of applying.
-			const trusted =
-				projectTrustState(root, pp, store) === "trusted" || (sessionTrustedRoot !== null && rootIn(root, [sessionTrustedRoot]));
-			project = { path: pp, trusted, applied: false };
-			let projRaw: unknown;
-			// untrusted and undecided both mean "not applied" (file never parsed); the session_start prompt owns the user-facing notice
-			if (trusted) {
-				try {
-					projRaw = JSON.parse(fs.readFileSync(pp, "utf8"));
-				} catch (err) {
-					degraded = true; // a TRUSTED project override failed to load (ADR-0010)
-					skipped.push(
-						`project config parse failed: ${err instanceof Error ? err.message : String(err)} — project overrides not loaded (${pp})`,
-					);
-				}
-			}
-			if (projRaw !== undefined) {
-				if (typeof projRaw !== "object" || projRaw === null || Array.isArray(projRaw)) {
-					degraded = true; // a TRUSTED project override's top level is not an object (ADR-0010)
-					skipped.push(`project config ${pp}: top level must be a JSON object — project overrides not loaded`);
-				} else {
-					// Only the allowlisted keys merge (ADR-0006): the classifier/explain-gate
-					// models are an egress channel and the free-text `rules` are injected into
-					// the classifier prompt with "takes precedence" wording, so a project must
-					// never steer either; toggleShortcut stays user-only too.
-					// Narrowing only, mechanically enforced: every key in
-					// PROJECT_OVERRIDE_DIRECTION applies its own narrowing merge; a key absent
-					// from the table is not overridable per project at all (handled below).
-					coerceSingleStringLists(projRaw as Record<string, unknown>, skipped, pp);
-					projectCommandRules = (projRaw as Record<string, unknown>).commandRules;
-					const merged = { ...raw } as Record<string, unknown>;
-					for (const [k, v] of Object.entries(projRaw as Record<string, unknown>)) {
-						const narrow = Object.hasOwn(PROJECT_OVERRIDE_DIRECTION, k) ? PROJECT_OVERRIDE_DIRECTION[k] : undefined;
-						if (!narrow) {
-							if (k !== "_hint") skipped.push(`${k}: not overridable per project — key ignored (${pp})`);
-							continue;
-						}
-						merged[k] = narrow(merged[k], v, skipped, pp);
-					}
-					raw = merged as unknown as typeof raw;
-					project = { path: pp, trusted: true, applied: true };
-				}
-			}
-		}
-		// Only a skipped DENY entry marks policy degraded: a skipped allow entry cannot make
-		// the gate MORE permissive than it already is (it never granted anything), but a
-		// dropped deny silently removes a protection. The
-		// deny call site below passes the marker; the allow call site does not.
-		const compile = (key: string, list: unknown, onSkip?: () => void): RegExp[] => {
-			if (list !== undefined && list !== null && !Array.isArray(list)) {
-				onSkip?.();
-				skipped.push(`${key}: ${JSON.stringify(list)} (must be an array of strings)`);
-				return [];
-			}
-			return ((list ?? []) as unknown[]).flatMap((src) => {
-				if (typeof src !== "string") {
-					onSkip?.();
-					skipped.push(`${key}: ${JSON.stringify(src)}`);
-					return [];
-				}
-				try {
-					return [new RegExp(src)];
-				} catch {
-					onSkip?.();
-					skipped.push(src);
-					return [];
-				}
-			});
-		};
-		// denyPaths entries are plain paths: only type-valid non-empty strings survive;
-		// anything else is skipped into the one-shot warning channel (invalid config never disables the gate)
-		if (raw.denyPaths !== undefined && raw.denyPaths !== null && !Array.isArray(raw.denyPaths)) {
-			degraded = true;
-			skipped.push(`denyPaths: ${JSON.stringify(raw.denyPaths)} (must be an array of strings)`);
-		}
-		const denyPaths = (Array.isArray(raw.denyPaths) ? raw.denyPaths : []).flatMap((x) => {
-			if (typeof x !== "string" || !x.trim()) {
-				if (x !== undefined && x !== null) {
-					degraded = true; // a dropped denyPaths entry silently removes a protection (ADR-0010)
-					skipped.push(`denyPaths: ${JSON.stringify(x)}`);
-				}
-				return [];
-			}
-			return [x.trim()];
-		});
-		if (raw.rules !== undefined && raw.rules !== null && !Array.isArray(raw.rules))
-			skipped.push(`rules: ${JSON.stringify(raw.rules)} (must be an array of strings)`);
-		const classifierRules = (Array.isArray(raw.rules) ? raw.rules : []).flatMap((x) => {
-			if (typeof x !== "string" || !x.trim()) {
-				if (x !== undefined && x !== null) skipped.push(`rules: ${JSON.stringify(x)}`);
-				return [];
-			}
-			return [x.trim()];
-		});
-		if (raw.tools !== undefined && raw.tools !== null && !Array.isArray(raw.tools))
-			skipped.push(`tools: ${JSON.stringify(raw.tools)} (must be an array of strings)`);
-		const namedTool = (key: string, list: unknown): string[] =>
-			(Array.isArray(list) ? list : []).flatMap((x) => {
-				if (typeof x !== "string" || !x.trim()) {
-					if (x !== undefined && x !== null) skipped.push(`${key}: ${JSON.stringify(x)}`);
-					return [];
-				}
-				return [x.trim()];
-			});
-		// `ignoreTools` is the pre-0.17 key name for `tools`; accepted so an unmigrated
-		// policy keeps its exemption instead of silently losing it.
-		// The canonical key wins on a duplicate name; `tools` is the documented form.
-		if (raw.ignoreTools !== undefined) skipped.push("ignoreTools: deprecated key name — use tools (accepted as an alias this session)");
-		const tools = [...new Set([...namedTool("tools", raw.tools), ...namedTool("ignoreTools", raw.ignoreTools)])];
-		const shortcut = resolveToggleShortcut(raw.toggleShortcut);
-		// #63/#67: confidence-floor keys — invalid values skip into the one-shot warning channel
-		if (raw.classifierFallbackConfidence !== undefined)
-			skipped.push("classifierFallbackConfidence: renamed to classifierMinConfidence (0.11.0) — key ignored");
-		const minConfRaw = raw.classifierMinConfidence;
-		const minConfOk = typeof minConfRaw === "number" && Number.isFinite(minConfRaw) && minConfRaw >= 0 && minConfRaw <= 100;
-		if (minConfRaw !== undefined && minConfRaw !== null && !minConfOk)
-			skipped.push(`classifierMinConfidence: ${JSON.stringify(minConfRaw)}`);
-		const fbModeRaw = raw.classifierFallbackMode;
-		if (fbModeRaw !== undefined && fbModeRaw !== "shadow" && fbModeRaw !== "enforce")
-			skipped.push(`classifierFallbackMode: ${JSON.stringify(fbModeRaw)}`);
-		const footerRaw = raw.footer;
-		const footerOk = footerRaw === "full" || footerRaw === "compact" || footerRaw === "off";
-		if (footerRaw !== undefined && !footerOk) skipped.push(`footer: ${JSON.stringify(footerRaw)}`);
-		const sgRaw = raw.subagentGate;
-		const sgOk = sgRaw === "off" || sgRaw === "normal" || sgRaw === "auto";
-		if (sgRaw !== undefined && !sgOk) skipped.push(`subagentGate: ${JSON.stringify(sgRaw)}`);
-		const satRaw = raw.subagentAskTimeoutMs;
-		const satValid = validSubagentAskTimeoutMs(satRaw);
-		if (satRaw !== undefined && satValid === null) skipped.push(`subagentAskTimeoutMs: ${JSON.stringify(satRaw)}`);
-		// A broken override entry leaves its rule on, so it is named but never degrades the policy.
-		const overrides = parseFloorOverrides(raw.floorOverrides);
-		skipped.push(...overrides.warnings.map((w) => `${w} (${p})`));
-		// A skipped command rule silently removes a protection, as a skipped deny entry does (ADR-0010).
-		const commands = loadCommandRules({ inline: raw.commandRules, files: raw.commandRuleFiles, project: projectCommandRules, agentDir });
-		if (commands.errors.length > 0) {
-			degraded = true;
-			skipped.push(...commands.errors);
-		}
-		return {
-			rules: {
-				allow: compile("allow", raw.allow),
-				deny: compile("deny", raw.deny, () => {
-					degraded = true; // a dropped deny regex silently removes a protection (ADR-0010)
-				}),
-				denyPaths,
-				tools,
-				builtinDenyFloor: raw.builtinDenyFloor !== false,
-				floorOverrides: overrides.overrides,
-				commandRules: commands.set,
-				gateOmpDir: raw.gateOmpDir === true,
-				classifierModel: typeof raw.classifierModel === "string" && raw.classifierModel.trim() ? raw.classifierModel.trim() : null,
-				explainGateModel: typeof raw.explainGateModel === "string" && raw.explainGateModel.trim() ? raw.explainGateModel.trim() : null,
-				explainGatePrompt: typeof raw.explainGatePrompt === "string" && raw.explainGatePrompt.trim() ? raw.explainGatePrompt.trim() : null,
-				toggleShortcut: shortcut.key,
-				audit: raw.audit === true,
-				notifyAllows: raw.notifyAllows === true,
-				classifierFallbackModel:
-					typeof raw.classifierFallbackModel === "string" && raw.classifierFallbackModel.trim() ? raw.classifierFallbackModel.trim() : null,
-				classifierMinConfidence: minConfOk ? minConfRaw : null,
-				classifierFallbackMode: fbModeRaw === "shadow" ? "shadow" : "enforce",
-				footer: footerOk ? footerRaw : "full",
-				subagentGate: sgOk ? sgRaw : "normal",
-				subagentAskTimeoutMs: satValid ?? 60_000,
-				autoDeny: raw.autoDeny !== false,
-				classifierRules,
-			},
-			skipped,
-			shortcutWarning: shortcut.warning,
-			project,
-			degraded,
-		};
+		coerceSingleStringLists(raw, report.skipped, file);
+		const overlay = applyProjectOverride(raw, { agentDir, cwd, sessionTrustedRoot }, report);
+		const { rules, shortcutWarning } = coerceRules(overlay.raw, { file, agentDir, projectCommandRules: overlay.commandRules }, report);
+		return { rules, skipped: report.skipped, shortcutWarning, project: overlay.project, degraded: report.degraded };
 	} catch (err) {
-		// An unexpected failure (not the JSON-parse path above) must not vanish: load
-		// empty rules with the floor on and surface the error through the same channel.
-		return {
-			rules: EMPTY_RULES,
-			skipped: [`config load failed: ${err instanceof Error ? err.message : String(err)} — user rules not loaded`],
-			shortcutWarning: null,
-			project: null,
-			degraded: true, // an unexpected load exception, same fail-direction change (ADR-0010)
-		};
+		// An unexpected failure must not vanish: empty rules with the floor on, surfaced through the same channel.
+		return failedLoad(`config load failed: ${errorText(err)} — user rules not loaded`);
+	}
+}
+
+/** Writes the starter template to `<agentDir>/config/pi-verdict.json` when no user config exists. Never rewrites an
+ *  existing file; a read-only environment skips the write silently and the gate runs on the empty rules. */
+export function ensureStarterConfig(agentDir: string): void {
+	const file = userConfigPath(agentDir);
+	if (fs.existsSync(file)) return;
+	try {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, USER_CONFIG_TEMPLATE);
+	} catch {
+		/* Silently skip in read-only environments */
 	}
 }
