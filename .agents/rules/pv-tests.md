@@ -23,9 +23,9 @@ whole point. Test behavior through the real entry points: `toolCall` in `tests/`
 - Stub the model with `h.responses = [{ text: "<verdict>allow</verdict> reason" }]`: an `Error` entry is thrown,
   and the last entry repeats. Read what the model was sent from `h.calls`, and the UI stubs from `h.notifies`,
   `h.confirms` and `h.selectPicks`.
-- Drive the real ask dialog with `driveDialogs` (the EXPLAIN-GATE tests) or `driveMouseDialog` (the mouse-click
-  tests), which replay key scripts against the dialog through a fake `ui.custom`. Both are skipped until the dialog
-  is rebuilt without a host UI import; until then an ask reaches `ui.confirm`, which the harness counts in `h.confirms`.
+- Drive the real ask dialog with `driveDialogs` from `tests/helpers/dialog-host.ts`, which replays key scripts
+  against the dialog through a fake `ui.custom`; `layout: true` adds pi's click layout. An ask that falls back
+  reaches `ui.confirm`, which the harness counts in `h.confirms`.
 - Make every temporary directory with `makeTempDir(parent, prefix)` (or `withTempDir`) from `tests/helpers/temp.ts`,
   never `fs.mkdtempSync` directly; a test pins that. For a `describe`-level fixture, name it with `plannedTempDir`
   and create it in `beforeAll`, because a `describe` body runs even when a filter skips the group. The leak check

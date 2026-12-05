@@ -1,178 +1,123 @@
-import type { Theme } from "@earendil-works/pi-coding-agent";
-import type { JevReason } from "../../jev-adapter.ts";
 import { EXPLAIN_GATE_ROLE, type ExplainGateResult } from "../explain.ts";
 import type { UiContext } from "../subagent.ts";
 import { errorMessage } from "../untyped.ts";
+import { buildApproveDialog } from "./dialog-component.ts";
+import { type ApproveDialogSpec, type AskChoice, type AskDecision, isAskChoice } from "./dialog-types.ts";
 import { notify } from "./notify.ts";
 import { serializeDialog } from "./root-ui.ts";
 
 // ============================================================================
-// Approve dialog
+// Asking the user: the rich dialog, its fallback chain and the follow-up prompts
 // ============================================================================
 
-/** Terminal-injection defense for text the dialog prints verbatim: control, bidi and
- *  zero-width characters become visible `\uXXXX` escapes; `\t` and `\n` survive. */
-export function displaySafe(text: string): string {
-	return text
-		.replace(/\r\n/g, "\n")
-		.replace(
-			/[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g,
-			(c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
-		);
+/** What opening the rich dialog produced: the user's choice, or no dialog (the plain confirm takes over). */
+type Picked = { readonly kind: "choice"; readonly choice: AskChoice } | { readonly kind: "none" };
+
+const NO_DIALOG: Picked = { kind: "none" };
+
+/** One line for the user when the rich dialog broke. It carries the error's class and never its message, because a
+ *  message can name a path, and notifications carry no protected-path plaintext (ADR-0002). */
+function failureNotice(err: unknown): string {
+	const name = err instanceof Error ? err.name : typeof err;
+	return `ask dialog failed (${name}); using a plain prompt`;
 }
 
-const MAX_DIALOG_CODE_CHARS = 4000;
-const MAX_DIALOG_CODE_LINES = 40;
-const MAX_DIALOG_EDIT_BLOCKS = 3;
-
-/** One fenced code block; the fence outgrows any backtick run in the body so the body cannot close it. */
-function fencedBlock(body: string, lang: string): string {
-	let text = displaySafe(body);
-	if (text.length > MAX_DIALOG_CODE_CHARS) {
-		text = `${text.slice(0, 2400)}\n… [${text.length - MAX_DIALOG_CODE_CHARS} chars truncated] …\n${text.slice(-1600)}`;
-	}
-	const lines = text.split("\n");
-	if (lines.length > MAX_DIALOG_CODE_LINES) {
-		text = [...lines.slice(0, 30), `… [${lines.length - MAX_DIALOG_CODE_LINES} lines omitted] …`, ...lines.slice(-10)].join("\n");
-	}
-	const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length));
-	const fence = "`".repeat(Math.max(3, longestRun + 1));
-	return `${fence}${lang}\n${text}\n${fence}`;
-}
-
-/** Code view of a tool call for the approve dialog: bash `command`, write `content`, or edit
- *  `newText` blocks, as Markdown with fenced code. null → the dialog shows the one-line action. */
-export function approveCodeMarkdown(
-	toolName: string,
-	input: Record<string, unknown>,
-	langFromPath: (p: string) => string | undefined,
-): { header: string; markdown: string } | null {
-	if (typeof input.command === "string") {
-		return { header: displaySafe(toolName), markdown: fencedBlock(input.command, "bash") };
-	}
-	if (typeof input.path === "string" && typeof input.content === "string") {
-		return { header: displaySafe(`${toolName}: ${input.path}`), markdown: fencedBlock(input.content, langFromPath(input.path) ?? "") };
-	}
-	if (typeof input.path === "string" && Array.isArray(input.edits)) {
-		const texts = input.edits.map((e) => (e as { newText?: unknown } | null)?.newText).filter((t): t is string => typeof t === "string");
-		if (texts.length === 0) return null;
-		const n = texts.length;
-		const lang = langFromPath(input.path) ?? "";
-		const parts: string[] = [];
-		texts.slice(0, MAX_DIALOG_EDIT_BLOCKS).forEach((t, i) => {
-			parts.push(`edit ${i + 1} of ${n}`, fencedBlock(t, lang));
+/** Opens the rich dialog through `ui.custom`. Returns `none` when the host has no `custom`, runs no component (RPC
+ *  mode resolves with undefined), rejects, or hands back something that is no choice; the caller then asks through
+ *  the plain confirm. A dialog that broke warns once. `signal` closes a shown dialog through the factory's `done`,
+ *  since pi's `custom` takes no signal. */
+async function pickAsk(ui: UiContext, spec: ApproveDialogSpec, signal?: AbortSignal): Promise<Picked> {
+	if (typeof ui.custom !== "function" || signal?.aborted) return NO_DIALOG;
+	let close: ((result: AskChoice | undefined) => void) | undefined;
+	let broken: unknown;
+	const onAbort = (): void => close?.(undefined);
+	signal?.addEventListener("abort", onAbort, { once: true });
+	try {
+		const result = await ui.custom<AskChoice | undefined>((tui, theme, keybindings, done) => {
+			close = done;
+			const onError = (err: unknown): void => {
+				broken = err;
+			};
+			const dialog = buildApproveDialog({ tui, theme, keybindings, spec, done, onError });
+			if (signal?.aborted) queueMicrotask(() => done(undefined));
+			return dialog;
 		});
-		if (n > MAX_DIALOG_EDIT_BLOCKS) parts.push(`… ${n - MAX_DIALOG_EDIT_BLOCKS} more edits not shown`);
-		return { header: displaySafe(`${toolName}: ${input.path} (${n} edit${n === 1 ? "" : "s"})`), markdown: parts.join("\n\n") };
+		if (broken !== undefined) notify(ui, failureNotice(broken), "warning");
+		return isAskChoice(result) ? { kind: "choice", choice: result } : NO_DIALOG;
+	} catch (err) {
+		// A rejected `custom` (omp RPC and print modes, a closed host, an aborted handler) is not an answer.
+		if (!signal?.aborted) notify(ui, failureNotice(err), "warning");
+		return NO_DIALOG;
+	} finally {
+		signal?.removeEventListener("abort", onAbort);
 	}
-	return null;
 }
 
-/** Three lines: a probability bar (allow/ask/deny cells, largest-remainder rounding), a confidence bar (fill to jev confidence, tick at the confidence floor), and the legend. */
-export function renderJevBar(j: JevReason, minConfidence: number | null, width: number, theme: Pick<Theme, "fg" | "bold">): string[] {
-	const cells = Math.max(10, Math.min(48, width));
-	const names = ["allow", "ask", "deny"] as const;
-	const colors = { allow: "success", ask: "warning", deny: "error" } as const;
-	const sum = j.probabilities.allow + j.probabilities.ask + j.probabilities.deny;
-	let bar: string;
-	if (sum === 0) {
-		bar = theme.fg("muted", "░".repeat(cells));
-	} else {
-		const exact = names.map((k) => (j.probabilities[k] / sum) * cells);
-		const counts = exact.map(Math.floor);
-		let left = cells - counts.reduce((a, b) => a + b, 0);
-		const order = exact.map((e, i) => ({ i, frac: e - Math.floor(e) })).sort((a, b) => b.frac - a.frac || a.i - b.i);
-		for (const { i } of order) {
-			if (left <= 0) break;
-			counts[i]++;
-			left--;
-		}
-		bar = names.map((k, i) => (counts[i] > 0 ? theme.fg(colors[k], "█".repeat(counts[i])) : "")).join("");
+/** The plain yes/no prompt. A host with no `confirm` cannot ask at all, so the ask is denied and the user is told. */
+async function plainConfirm(ui: UiContext, title: string, message: string, signal?: AbortSignal): Promise<AskDecision | "aborted"> {
+	if (typeof ui.confirm !== "function") {
+		notify(ui, "no dialog available: the ask is denied", "warning");
+		return { allow: false };
 	}
-	const label = (k: (typeof names)[number]): string => {
-		const s = theme.fg(colors[k], `${k} ${j.probabilities[k]}%`);
-		return k === j.choice ? theme.bold(s) : s;
-	};
-	const filled = Math.round((Math.max(0, Math.min(100, j.confidence)) / 100) * cells);
-	const tick = minConfidence === null ? -1 : Math.min(cells - 1, Math.round((minConfidence / 100) * cells));
-	const runs: { kind: "fill" | "track" | "tick"; n: number }[] = [];
-	for (let i = 0; i < cells; i++) {
-		const kind = i === tick ? "tick" : i < filled ? "fill" : "track";
-		const last = runs[runs.length - 1];
-		if (last && last.kind === kind) last.n++;
-		else runs.push({ kind, n: 1 });
-	}
-	const confBar = runs
-		.map(({ kind, n }) =>
-			kind === "fill"
-				? theme.fg("border", "━".repeat(n))
-				: kind === "track"
-					? theme.fg("dim", "─".repeat(n))
-					: theme.fg("text", "┃".repeat(n)),
-		)
-		.join("");
-	const confText = minConfidence === null ? `confidence ${j.confidence}%` : `confidence ${j.confidence}% · min ${minConfidence}%`;
-	const legend = [...names.map(label), theme.fg("muted", confText)].join("  ");
-	return [bar, confBar, legend];
+	const ok = await ui.confirm(title, message, signal ? { signal } : undefined);
+	if (signal?.aborted) return "aborted";
+	return ok ? { allow: true } : { allow: false };
 }
 
-interface ApproveDialogSpec {
-	/** dialog title */
-	title: string;
-	toolName: string;
-	input: Record<string, unknown>;
-	/** toolCallLine, shown when approveCodeMarkdown returns null */
-	action: string;
-	/** "Classifier opinion: …" / "Rule: …" / "Fail-closed: …" / protected-path reason */
-	reasonLine: string;
-	/** protected path only: rendered as "Protected path: <detail>" */
-	detail?: string;
-	/** "Allow execution?" | "Allow this access?" */
-	question: string;
-	jev: JevReason | null;
-	/** confidence floor (classifierMinConfidence) drawn as a tick on the jev confidence bar; null = floor off */
-	minConfidence: number | null;
-	/** exact plain-text confirm() message used when the rich dialog is unavailable */
-	fallbackMessage: string;
-	/** offer the "Explain…" option (EXPLAIN-GATE role) */
-	explain?: boolean;
-	/** latest EXPLAIN-GATE answer, rendered between the reason and the options */
-	explanation?: string;
+/** What a follow-up prompt decided: the ask's final answer, or a return to the dialog (Escape in the prompt). */
+type FollowUp = AskDecision | "aborted" | "reopen";
+
+/** "No, with explanation…": the user's text goes to the agent in the block reason. */
+async function declineWithReason(ui: UiContext, signal?: AbortSignal): Promise<FollowUp> {
+	const text = await ui.input("Why decline? The agent will be told.", "explanation (optional)", signal ? { signal } : undefined);
+	if (signal?.aborted) return "aborted";
+	if (text === undefined) return "reopen";
+	return { allow: false, reason: text.trim() || undefined };
 }
 
-/** What the dialog resolves with: the two plain answers, or a request for follow-up input. */
-export type AskChoice = "yes" | "no" | "no-reason" | "explain";
-
-/** Interactive ask outcome. `reason` is the user's own explanation of a decline (forwarded to the agent). */
-export type AskDecision = { allow: true } | { allow: false; reason?: string };
-
-/** The rich dialog that offers "No, with explanation…" and "Explain…". Every ask falls back to the plain
- *  yes/no `confirm` until it is rebuilt without a host UI import, because omp 19 refuses to load an
- *  extension that imports pi's TUI package.
- *  HACK: remove when the dialog is rebuilt (TODO(TODO.md: Restore the rich ask dialog on omp 19), step 2). */
-async function pickAsk(_ui: UiContext, _spec: ApproveDialogSpec, _signal?: AbortSignal): Promise<AskChoice | undefined> {
-	return undefined;
-}
-
-/** Asks the user. The rich dialog offers Yes / No / "No, with explanation…" (free text forwarded
- *  to the agent) and, when `explain` is given, "Explain…" (optional free-text question to the
- *  EXPLAIN-GATE role; the answer is shown in the re-opened dialog). Escape in a follow-up input
- *  returns to the dialog. Hosts without the rich dialog get the plain yes/no `confirm`.
- *  Dialogs are serialized process-wide (omp queues `confirm`/`select` but not `custom`), and
- *  `signal` cancels a pending or shown dialog → "aborted". With `deadlineAt` (epoch ms on the clock `now` reads) the
- *  title shows the seconds left to answer. */
-export async function confirmAsk(
+/** "Explain…": asks for an optional question, runs the EXPLAIN-GATE call and returns its text for the re-opened
+ *  dialog. A failure warns and re-opens the dialog without a new explanation. */
+async function explainStep(
 	ui: UiContext,
-	spec: ApproveDialogSpec,
-	opts: {
-		signal?: AbortSignal;
-		deadlineAt?: number;
-		now?: () => number;
-		explain?: (question: string | null) => Promise<ExplainGateResult>;
-	} = {},
-): Promise<AskDecision | "aborted"> {
+	explain: (question: string | null) => Promise<ExplainGateResult>,
+	signal?: AbortSignal,
+): Promise<{ explanation?: string } | "aborted"> {
+	const question = await ui.input(
+		`${EXPLAIN_GATE_ROLE}: ask a question`,
+		"specific question (empty = default explanation)",
+		signal ? { signal } : undefined,
+	);
+	if (signal?.aborted) return "aborted";
+	if (question === undefined) return {};
+	ui.setStatus("explain-gate", ui.theme.fg("warning", `${EXPLAIN_GATE_ROLE}: working…`));
+	try {
+		const r = await explain(question.trim() || null);
+		if (r.ok) return { explanation: r.text };
+		notify(ui, `${EXPLAIN_GATE_ROLE} failed: ${r.error}`, "warning");
+	} catch (err) {
+		notify(ui, `${EXPLAIN_GATE_ROLE} failed: ${errorMessage(err)}`, "warning");
+	} finally {
+		ui.setStatus("explain-gate", undefined);
+	}
+	return {};
+}
+
+/** The options of one ask. `deadlineAt` is epoch ms on the clock `now` reads. */
+export interface ConfirmAskOptions {
+	readonly signal?: AbortSignal;
+	readonly deadlineAt?: number;
+	readonly now?: () => number;
+	readonly explain?: (question: string | null) => Promise<ExplainGateResult>;
+}
+
+/** Asks the user. The rich dialog offers Yes / No / "No, with explanation…" (free text forwarded to the agent) and,
+ *  when `explain` is given, "Explain…" (an optional question to the EXPLAIN-GATE role; the answer shows in the
+ *  re-opened dialog). Escape in a follow-up prompt returns to the dialog. When the dialog is unavailable or breaks
+ *  the plain yes/no `confirm` asks instead, and with no `confirm` either the ask is denied: no failure is an allow.
+ *  Dialogs are serialized process-wide (omp queues `confirm` and `select` but not `custom`), and `signal` cancels a
+ *  pending or shown dialog → "aborted". With `deadlineAt` the title shows the seconds left to answer. */
+export async function confirmAsk(ui: UiContext, spec: ApproveDialogSpec, opts: ConfirmAskOptions = {}): Promise<AskDecision | "aborted"> {
 	const { signal, deadlineAt, now = Date.now, explain } = opts;
-	const dialogOpts = signal ? { signal } : undefined;
 	// Computed when the dialog opens, so time spent queued behind another dialog is not shown as left.
 	const titleNow = (): string =>
 		deadlineAt === undefined ? spec.title : `${spec.title} (answer within ${Math.max(0, Math.ceil((deadlineAt - now()) / 1000))} s)`;
@@ -181,37 +126,18 @@ export async function confirmAsk(
 		for (;;) {
 			if (signal?.aborted) return "aborted";
 			const title = titleNow();
-			const choice = await pickAsk(ui, { ...spec, title, explain: explain !== undefined, explanation }, signal);
+			const picked = await pickAsk(ui, { ...spec, title, explain: explain !== undefined, explanation }, signal);
 			if (signal?.aborted) return "aborted";
-			if (choice === undefined) {
-				const ok = await ui.confirm(title, spec.fallbackMessage, dialogOpts);
-				if (signal?.aborted) return "aborted";
-				return ok ? { allow: true } : { allow: false };
-			}
-			if (choice === "yes") return { allow: true };
-			if (choice === "no") return { allow: false };
-			if (choice === "no-reason") {
-				const text = await ui.input("Why decline? The agent will be told.", "explanation (optional)", dialogOpts);
-				if (signal?.aborted) return "aborted";
-				if (text === undefined) continue;
-				return { allow: false, reason: text.trim() || undefined };
-			}
-			const question = await ui.input(
-				`${EXPLAIN_GATE_ROLE}: ask a question`,
-				"specific question (empty = default explanation)",
-				dialogOpts,
-			);
-			if (signal?.aborted) return "aborted";
-			if (question === undefined || explain === undefined) continue;
-			ui.setStatus("explain-gate", ui.theme.fg("warning", `${EXPLAIN_GATE_ROLE}: working…`));
-			try {
-				const r = await explain(question.trim() || null);
-				if (r.ok) explanation = r.text;
-				else notify(ui, `${EXPLAIN_GATE_ROLE} failed: ${r.error}`, "warning");
-			} catch (err) {
-				notify(ui, `${EXPLAIN_GATE_ROLE} failed: ${errorMessage(err)}`, "warning");
-			} finally {
-				ui.setStatus("explain-gate", undefined);
+			if (picked.kind === "none") return plainConfirm(ui, title, spec.fallbackMessage, signal);
+			if (picked.choice === "yes") return { allow: true };
+			if (picked.choice === "no") return { allow: false };
+			if (picked.choice === "no-reason") {
+				const followUp = await declineWithReason(ui, signal);
+				if (followUp !== "reopen") return followUp;
+			} else if (explain !== undefined) {
+				const step = await explainStep(ui, explain, signal);
+				if (step === "aborted") return step;
+				explanation = step.explanation ?? explanation;
 			}
 		}
 	});

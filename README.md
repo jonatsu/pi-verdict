@@ -11,7 +11,7 @@ Use it if you let an agent run shell commands and edit files on your machine. It
 A tool call is one action the agent asks the host to run, such as a shell command or a file edit. Each call ends in one of three outcomes:
 
 - allow: the call runs. You are usually not told. Set `notifyAllows` to see the model's allows.
-- ask: the host shows a yes or no prompt, and you decide.
+- ask: a dialog shows the call and the reason, and you decide. You can answer Yes or No, or No with an explanation that the agent reads in the block reason. For a call the gate held on its own judgment, "Explain…" asks a model what the call does; a protected-path ask never offers it. A host that cannot show the dialog gets a plain yes or no prompt instead.
 - deny: the call is blocked, and the agent receives the reason.
 
 ```mermaid
@@ -47,7 +47,7 @@ These examples use the default configuration.
 | `rm -rf build` inside the project | classifier | Recursive deletes are graded by target, and one inside the project goes to the model |
 | `npm test` | classifier | No built-in allowlist covers it, and none of your `allow` patterns match |
 
-<!-- Screenshot to add after the rich ask dialog returns: an ask prompt for the extensions/ write above, with alt text such as "The prompt that asks before an agent writes into its own extensions directory". The old docs/demo.gif and docs/images/*.png show removed features and are not used. -->
+<!-- Screenshot to add (the rich ask dialog is back on both hosts): an ask prompt for the extensions/ write above, with alt text such as "The prompt that asks before an agent writes into its own extensions directory". The old docs/demo.gif and docs/images/*.png show removed features and are not used. -->
 
 ## What it does not do
 
@@ -55,7 +55,6 @@ These examples use the default configuration.
 - Text matching can be fooled by obfuscation. When a rule catches a suspicious spelling, the gate asks you. What the rules miss falls to the classifier, and its answer is a judgment, not a proof. The accepted gaps are listed in [ADR-0009](docs/adr/0009-tool-access-adapter.md) and the records it links.
 - It has no built-in allowlist for shell commands. Most shell commands reach the classifier, and each one costs a model call. Add `allow` patterns for commands you trust, or point `--auto-mode-model` at a faster model.
 - On Windows, the built-in shell rules cover bash-shaped commands only. PowerShell commands rely on the classifier. The tests run on Linux, so the Windows and macOS code paths are untested.
-- Every ask is a plain yes or no prompt. The richer dialog is tracked in [TODO.md](TODO.md).
 - If the host fails to load an extension, it keeps running without it. After you install, check that the gate is active, as the next section describes.
 
 ## Similar projects

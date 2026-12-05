@@ -31,7 +31,7 @@ sequenceDiagram
   opt verdict is ask
     Handler->>User: dialog (root UI)
     User-->>Handler: yes / no / no with explanation
-    Note over Handler,User: plain yes/no confirm until the dialog is rebuilt without a host UI import
+    Note over Handler,User: rich dialog through ui.custom; plain confirm when it is unavailable or breaks
   end
   Handler-->>Host: undefined (run) or { block, reason }
   Host-->>Agent: tool result or block reason
@@ -193,7 +193,7 @@ flowchart TD
   Kind -->|allow| Run[run the tool]
   Kind -->|deny| Block[block with reason, notify]
   Kind -->|ask| Who{whose call?}
-  Who -->|"root session: handleRootCall"| Dialog["dialog on its own UI<br/>Yes / No / No with explanation / Explain<br/>(plain yes/no until rebuilt)"]
+  Who -->|"root session: handleRootCall"| Dialog["dialog on its own UI<br/>Yes / No / No with explanation / Explain<br/>(plain confirm when the dialog fails)"]
   Who -->|"subagent (omp): handleSubagentAsk"| Gate{subagentGate}
   Gate -->|off| Run
   Gate -->|auto, or no root UI| Second["finishWithoutHuman → resolveAskWithoutHuman:<br/>second model, only an explicit allow runs"]
@@ -204,6 +204,33 @@ flowchart TD
   RootDialog -->|subagent run cancelled| Cancelled[block: subagent-cancelled]
   Dialog --> Answer
 ```
+
+### The ask dialog
+
+`ui/dialog.ts` (`confirmAsk`) runs one ask. It opens the rich dialog through `ui.custom`, and the dialog is a plain
+object with `render(width)`, `handleInput(data)` and `invalidate()`, which pi's `Component` and omp 19's
+`ExtensionRows` both accept, so no module imports a host UI package (`docs/host-contract.md`). Each concern has a module
+of its own under `ui/`:
+
+```mermaid
+flowchart LR
+  Confirm["dialog.ts<br/>confirmAsk: queue, fallback chain, follow-up prompts"] --> Component["dialog-component.ts<br/>state: selection, clicks, error guard"]
+  Component --> View["dialog-view.ts<br/>rows from spec and selection"]
+  Component --> Keys["dialog-keys.ts<br/>host keybindings, fixed keys, hints"]
+  Component --> Mouse["dialog-mouse.ts<br/>pi click mapping"]
+  View --> Code["code-view.ts<br/>fenced code, size caps"]
+  View --> Jev["jev-bar.ts<br/>probability and confidence bars"]
+  View --> Wrap["text-wrap.ts<br/>wrap plain text, then style"]
+  View --> Safe["display-safe.ts<br/>control and bidi escapes"]
+  Code --> Safe
+```
+
+The dialog wraps plain text before it styles it, so a row never carries a split style code and never exceeds the
+width. Every string that is not a fixed label goes through `displaySafe` first. The fallback chain fails closed: when
+the host has no `ui.custom`, runs no component (RPC mode) or rejects, or when drawing or input handling throws, the
+ask goes to the host's `ui.confirm`, and a failure that is not the host's own mode warns once with the error class
+only. When there is no `ui.confirm` either, the ask is denied. An aborted signal closes a shown dialog through its
+`done` callback.
 
 A subagent has no UI of its own, so its asks go to the root session's UI. `ui/root-ui.ts` holds that UI and the
 dialog queue at module level, the one place shared by every session in the process: the host builds one extension
@@ -276,7 +303,7 @@ flowchart BT
     rootui[ui/root-ui: shared root UI, dialog queue, abort race]
     roles[model-roles: classifier, fallback, EXPLAIN-GATE models]
     runtime[runtime: GateRuntime]
-    ui[ui: dialog, footer and status line, /verdict editor]
+    ui[ui: ask dialog, footer and status line, /verdict editor]
     present[present: block reasons, notifications, dialogs]
     toolcall[tool-call: the tool_call handler]
     session[session-start + master-switch: session hooks, /automode]

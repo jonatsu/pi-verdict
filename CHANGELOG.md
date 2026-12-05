@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The rich ask dialog is back on both pi and omp 19, with no host UI import (omp refuses `@earendil-works/pi-tui`). `confirmAsk` (`ui/dialog.ts`) opens it through `ui.custom` as a plain object with `render(width)`, `handleInput(data)` and `invalidate()`, which pi's `Component` and omp 19's `ExtensionRows` both accept. It offers Yes, No, "No, with explanation…" (your text reaches the agent through `declineDetail` in the block reason) and "Explain…" (the EXPLAIN-GATE call; display-only, never offered for a protected-path ask, ADR-0002), and shows the code view, the jev bars with the confidence tick and the EXPLAIN-GATE answer. Key bindings come from the `keybindings` argument of the `ui.custom` factory, in pi's shape (`matches`, `getKeys`) and in omp 19's (`matchesId`, `keysFor`); Enter, Escape, the arrow keys, `k` and `j` always work. Click mapping stays pi-only, because omp's UI host exposes no layout; clicks do nothing there. `docs/host-contract.md` ("Ask dialogs") records what the dialog relies on in each host.
+- The dialog fails closed. When the host has no `ui.custom`, runs no component (RPC mode), rejects, or hands back something that is no choice, and when drawing or input handling throws, the ask goes to the host's `ui.confirm`; a failure that is not a missing mode warns once with the error class, never its message (ADR-0002). A host with no `ui.confirm` either denies the ask with the warning "no dialog available". Nothing on this path is an allow.
+
+### Changed
+
+- `ui/dialog.ts` is split by concern: `display-safe.ts` (`displaySafe`), `code-view.ts` (`approveCodeMarkdown` with the named size caps), `jev-bar.ts` (`renderJevBar`), `text-wrap.ts`, `dialog-view.ts` (the rows), `dialog-keys.ts`, `dialog-mouse.ts`, `dialog-component.ts` (the component) and `dialog-types.ts`. The package entry exports the same names as 0.30.0.
+- `approveCodeMarkdown` (exported from the package entry) drops its third argument, the language lookup: the dialog shows code as plain fenced lines with no highlighting, and the EXPLAIN-GATE prompt never passed a language. A `write` or `edit` fence has no language tag now; the `bash` fence keeps `bash`.
+- `renderJevBar` takes a `DialogTheme` (`fg`, `bold`) instead of pi's `Theme`, and its legend wraps onto more rows when the terminal is too narrow for one, so the dialog's rows never exceed the width. At a normal width it still returns three rows. The bar no longer has a 10-cell minimum: it takes the terminal width down to one cell (capped at 48), so a narrow terminal never gets a row wider than itself.
+- The dialog shows the EXPLAIN-GATE answer as plain wrapped text instead of rendered Markdown, because the pi-coding-agent shim on omp no longer exports `getMarkdownTheme`.
+
 ## [0.30.0] - 2026-12-05
 
 ### Fixed

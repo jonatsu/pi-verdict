@@ -8,7 +8,9 @@ import { anyRedactor, PROTECTED_PATH_MARKER, type RedactorFn } from "./redaction
 import { completionFor, type GateRuntime } from "./runtime.ts";
 import { POLICY_DEGRADED, type SessionState } from "./state.ts";
 import type { UiContext } from "./subagent.ts";
-import { approveCodeMarkdown, confirmAsk, displaySafe } from "./ui/dialog.ts";
+import { approveCodeMarkdown } from "./ui/code-view.ts";
+import { confirmAsk } from "./ui/dialog.ts";
+import { displaySafe } from "./ui/display-safe.ts";
 import { type NotifyLevel, notify } from "./ui/notify.ts";
 
 // ============================================================================
@@ -218,9 +220,7 @@ async function explainAsk(
 		model: role.model,
 		thinking: role.thinking,
 		actionLine: shown(pc.action),
-		actionDetail: hidden
-			? PROTECTED_PATH_MARKER
-			: (approveCodeMarkdown(pc.toolName, pc.input, () => undefined)?.markdown ?? displaySafe(pc.action)),
+		actionDetail: hidden ? PROTECTED_PATH_MARKER : (approveCodeMarkdown(pc.toolName, pc.input)?.markdown ?? displaySafe(pc.action)),
 		reasonLine: `${reasonPrefix}${shown(reason)}`,
 		defaultPrompt: rt.state.userRules.explainGatePrompt,
 		question,

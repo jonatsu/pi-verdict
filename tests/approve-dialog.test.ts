@@ -1,33 +1,32 @@
-/** The ask dialog: its helpers, its routing, and the EXPLAIN-GATE and mouse-click tests that wait for the rebuilt dialog. */
+/** The ask dialog: its helpers, its routing and fallback chain, the EXPLAIN-GATE role, and mouse clicks. */
 import { describe, expect, test } from "bun:test";
 import * as os from "node:os";
 import * as path from "node:path";
 import { approveCodeMarkdown, declineDetail, displaySafe, EXPLAIN_GATE_DEFAULT_PROMPT } from "../extensions/pi-verdict/index.ts";
-import { type Harness, session, toolCall, useTestAgentDir } from "./helpers/harness.ts";
+import { click, DOWN, driveDialogs, ENTER, ESCAPE, type Key, UP } from "./helpers/dialog-host.ts";
+import { session, toolCall, useTestAgentDir } from "./helpers/harness.ts";
 
 useTestAgentDir();
 
 describe("approve dialog helpers", () => {
 	const count = (s: string, ch: string) => s.split(ch).length - 1;
 
-	test("approveCodeMarkdown: fence outgrows body backticks, language from path, edit cap, line cap", () => {
-		const lang = (p: string) => (p.endsWith(".ts") ? "typescript" : undefined);
-		const bash = approveCodeMarkdown("bash", { command: "echo ```x```" }, lang)!;
+	test("approveCodeMarkdown: fence outgrows body backticks, no language tag outside bash, edit cap, line cap", () => {
+		const bash = approveCodeMarkdown("bash", { command: "echo ```x```" })!;
 		expect(bash.markdown).toBe("````bash\necho ```x```\n````");
-		expect(approveCodeMarkdown("write", { path: "a.ts", content: "x" }, lang)!.markdown).toBe("```typescript\nx\n```");
-		expect(approveCodeMarkdown("write", { path: "a.bin", content: "x" }, lang)!.markdown).toBe("```\nx\n```");
+		expect(approveCodeMarkdown("write", { path: "a.ts", content: "x" })!.markdown).toBe("```\nx\n```");
 		const edits = Array.from({ length: 5 }, (_, i) => ({ oldText: "o", newText: `n${i}` }));
-		const e = approveCodeMarkdown("edit", { path: "a.ts", edits }, lang)!;
+		const e = approveCodeMarkdown("edit", { path: "a.ts", edits })!;
 		expect(e.header).toBe("edit: a.ts (5 edits)");
-		expect(count(e.markdown, "```typescript")).toBe(3);
+		expect(count(e.markdown, "```\nn")).toBe(3);
 		expect(e.markdown).toContain("… 2 more edits not shown");
-		expect(approveCodeMarkdown("edit", { path: "a.ts", edits: [{ oldText: "o" }] }, lang)).toBeNull();
-		expect(approveCodeMarkdown("read", { path: "a.ts" }, lang)).toBeNull();
-		const long = approveCodeMarkdown("bash", { command: Array.from({ length: 100 }, (_, i) => `l${i}`).join("\n") }, lang)!;
+		expect(approveCodeMarkdown("edit", { path: "a.ts", edits: [{ oldText: "o" }] })).toBeNull();
+		expect(approveCodeMarkdown("read", { path: "a.ts" })).toBeNull();
+		const long = approveCodeMarkdown("bash", { command: Array.from({ length: 100 }, (_, i) => `l${i}`).join("\n") })!;
 		expect(long.markdown).toContain("[60 lines omitted]");
 		expect(long.markdown).toContain("l0\n");
 		expect(long.markdown).toContain("l99\n");
-		const wide = approveCodeMarkdown("bash", { command: "x".repeat(10_000) }, lang)!;
+		const wide = approveCodeMarkdown("bash", { command: "x".repeat(10_000) })!;
 		expect(wide.markdown).toContain("[6000 chars truncated]");
 	});
 
@@ -38,31 +37,18 @@ describe("approve dialog helpers", () => {
 });
 
 describe("approve dialog routing", () => {
-	const ANSI = /\x1b\[[0-9;]*m/g;
+	const ASK = { text: "<verdict>ask</verdict> needs a human" };
 
-	test("ui.custom returning undefined (RPC mode) falls back to confirm", async () => {
+	test("ui.custom returning undefined (RPC mode) falls back to confirm without a warning", async () => {
 		const h = session({});
-		h.responses = [{ text: "<verdict>ask</verdict> needs a human" }];
+		h.responses = [ASK];
 		h.ctx.ui.custom = async () => undefined;
 		h.confirmAnswer = true;
 		const r = await toolCall(h, "bash", { command: "cargo build" });
 		expect(r).toBeUndefined();
 		expect(h.confirms).toBe(1);
+		expect(h.notifies.filter(([, level]) => level === "warning")).toEqual([]);
 	});
-
-	/** Drives the real dialog component: renders, sends the given keys, resolves like the TUI host would. */
-	function driveDialog(h: Harness, keys: string[], rendered: string[]): void {
-		h.ctx.ui.custom = async (factory: any) => {
-			const { initTheme } = await import("@earendil-works/pi-coding-agent");
-			initTheme("dark", false);
-			const fakeTheme = { fg: (_c: string, t: string) => t, bold: (t: string) => t };
-			return new Promise((resolve) => {
-				const component = factory({ requestRender() {} }, fakeTheme, undefined, resolve);
-				rendered.push(component.render(80).join("\n").replace(ANSI, ""));
-				for (const k of keys) component.handleInput(k);
-			});
-		};
-	}
 
 	test("declineDetail: single line, trimmed, absent when blank", () => {
 		expect(declineDetail("user declined", "a\r\nb")).toBe('user declined, saying: "a b"');
@@ -90,31 +76,30 @@ describe("approve dialog routing", () => {
 		}
 	});
 
-	// TODO(TODO.md: Restore the rich ask dialog on omp 19): step 2 rebuilds the rich dialog; the skipped tests below are its acceptance tests.
-	test.skip("rich dialog: Down + Enter declines without calling confirm; renders command and options", async () => {
+	test("rich dialog: Down + Enter declines without calling confirm; renders command and options", async () => {
 		const h = session({});
-		h.responses = [{ text: "<verdict>ask</verdict> needs a human" }];
+		h.responses = [ASK];
 		const rendered: string[] = [];
-		driveDialog(h, ["\x1b[B", "\r"], rendered);
+		driveDialogs(h, [[DOWN, ENTER]], rendered);
 		const r = await toolCall(h, "bash", { command: "cargo build" });
 		expect(r.reason).toContain("user-declined");
 		expect(h.confirms).toBe(0);
 		for (const s of ["cargo build", "Yes", "No", "Classifier opinion: needs a human"]) expect(rendered[0]).toContain(s);
 	});
 
-	test.skip("rich dialog: Enter on the default allows", async () => {
+	test("rich dialog: Enter on the default allows", async () => {
 		const h = session({});
-		h.responses = [{ text: "<verdict>ask</verdict> needs a human" }];
-		driveDialog(h, ["\r"], []);
+		h.responses = [ASK];
+		driveDialogs(h, [[ENTER]], []);
 		expect(await toolCall(h, "bash", { command: "cargo build" })).toBeUndefined();
 		expect(h.confirms).toBe(0);
 	});
 
-	test.skip("rich dialog: a jev ask reason renders the bar legend and the concern", async () => {
+	test("rich dialog: a jev ask reason renders the bar legend and the concern", async () => {
 		const h = session({});
 		h.responses = [{ text: "<verdict>ask</verdict> jev: ask 63% (confidence 45%; allow 35%, deny 2%) — concern: network operation" }];
 		const rendered: string[] = [];
-		driveDialog(h, ["\x1b"], rendered);
+		driveDialogs(h, [[ESCAPE]], rendered);
 		const r = await toolCall(h, "bash", { command: "cargo build" });
 		expect(r.reason).toContain("user-declined"); // Escape cancels
 		expect(rendered[0]).toContain("concern: network operation");
@@ -123,45 +108,165 @@ describe("approve dialog routing", () => {
 		expect(rendered[0]).toContain("━");
 	});
 
-	test.skip("rich dialog: the confidence floor shows as a tick and in the legend", async () => {
+	test("rich dialog: the confidence floor shows as a tick and in the legend", async () => {
 		const h = session({ classifierMinConfidence: 40 });
 		h.responses = [{ text: "<verdict>ask</verdict> jev: ask 63% (confidence 45%; allow 35%, deny 2%)" }];
 		const rendered: string[] = [];
-		driveDialog(h, ["\x1b"], rendered);
+		driveDialogs(h, [[ESCAPE]], rendered);
 		await toolCall(h, "bash", { command: "cargo build" });
 		expect(rendered[0]).toContain("┃");
 		expect(rendered[0]).toContain("confidence 45% · min 40%");
 	});
+
+	test("rich dialog: control and bidi characters in the command and in the rest of a jev reason show as escapes", async () => {
+		const h = session({});
+		h.responses = [{ text: "<verdict>ask</verdict> jev: ask 63% (confidence 45%; allow 35%, deny 2%) — concern: x\u202ey\x1b[2Jz" }];
+		const rendered: string[] = [];
+		driveDialogs(h, [[ESCAPE]], rendered);
+		await toolCall(h, "bash", { command: "echo \u202ehi\x1b]0;owned\x07" });
+		expect(rendered[0]).toContain("\\u202ehi\\u001b]0;owned\\u0007");
+		expect(rendered[0]).toContain("\\u202ey\\u001b[2Jz");
+		expect(rendered[0]).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202e]/);
+	});
+
+	test("rich dialog on omp: keys come from omp's keybindings manager, whose `matches` takes an event", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		driveDialogs(h, [["s", "y"]], [], { keybindings: "omp" }); // rebound: s = down, y = confirm → "No"
+		const r = await toolCall(h, "bash", { command: "cargo build" });
+		expect(r.reason).toContain("user-declined");
+		expect(h.confirms).toBe(0);
+	});
+
+	test("rich dialog on pi: keys come from pi's keybindings manager", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		driveDialogs(h, [["s", "y"]], [], { keybindings: "pi" });
+		const r = await toolCall(h, "bash", { command: "cargo build" });
+		expect(r.reason).toContain("user-declined");
+	});
+
+	test("rich dialog: rebound cancel key cancels, and the key hints name the rebound keys", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		const rendered: string[] = [];
+		driveDialogs(h, [["q"]], rendered, { keybindings: "omp" });
+		const r = await toolCall(h, "bash", { command: "cargo build" });
+		expect(r.reason).toContain("user-declined");
+		expect(rendered[0]).toContain("y select");
+		expect(rendered[0]).toContain("q cancel");
+	});
 });
 
-// TODO(TODO.md: Restore the rich ask dialog on omp 19): step 2 rebuilds the rich dialog; these tests are its acceptance tests.
-describe.skip("EXPLAIN-GATE role and decline explanation", () => {
-	const ANSI = /\x1b\[[0-9;]*m/g;
-	const DOWN = "\x1b[B";
+describe("approve dialog fallback chain (fails closed)", () => {
 	const ASK = { text: "<verdict>ask</verdict> needs a human" };
+	const throwingTheme = {
+		fg: (c: string, _t: string): string => {
+			throw new Error(`Unknown theme color: ${c}`);
+		},
+		bold: (t: string) => t,
+	};
 
-	type DialogComponent = { render(width: number): string[]; handleInput(data: string): void };
-	type DialogFactory = (
-		tui: { requestRender(): void },
-		theme: { fg(c: string, t: string): string; bold(t: string): string },
-		kb: undefined,
-		done: (r: unknown) => void,
-	) => DialogComponent;
+	test("a host without ui.custom asks through confirm", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		expect(h.ctx.ui.custom).toBeUndefined();
+		h.confirmAnswer = false;
+		const r = await toolCall(h, "bash", { command: "cargo build" });
+		expect(r.block).toBe(true);
+		expect(h.confirms).toBe(1);
+	});
 
-	/** Each ui.custom call replays the next key script against the real dialog component and records its render; an exhausted script list presses Escape. */
-	function driveDialogs(h: Harness, scripts: string[][], rendered: string[]): void {
-		h.ctx.ui.custom = async (factory: DialogFactory) => {
-			const { initTheme } = await import("@earendil-works/pi-coding-agent");
-			initTheme("dark", false);
-			const fakeTheme = { fg: (_c: string, t: string) => t, bold: (t: string) => t };
-			const keys = scripts.shift() ?? ["\x1b"];
-			return new Promise((resolve) => {
-				const component = factory({ requestRender() {} }, fakeTheme, undefined, resolve);
-				rendered.push(component.render(80).join("\n").replace(ANSI, ""));
-				for (const k of keys) component.handleInput(k);
-			});
+	test("a host with neither ui.custom nor ui.confirm denies the ask and says so", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		delete (h.ctx.ui as any).confirm;
+		const r = await toolCall(h, "bash", { command: "cargo build" });
+		expect(r.block).toBe(true);
+		expect(r.reason).toContain("user-declined");
+		expect(h.notifies.some(([m, l]) => l === "warning" && m.includes("no dialog available"))).toBe(true);
+	});
+
+	test("a dialog that cannot render falls back to confirm and warns; the answer still decides", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		const host = driveDialogs(h, [], [], { theme: throwingTheme });
+		h.confirmAnswer = false;
+		const r = await toolCall(h, "bash", { command: "cargo build" });
+		expect(host.opened()).toBe(1);
+		expect(h.confirms).toBe(1);
+		expect(r.block).toBe(true);
+		expect(h.notifies.some(([m, l]) => l === "warning" && m.includes("ask dialog failed (Error)"))).toBe(true);
+		expect(h.notifies.map(([m]) => m).join("\n")).not.toContain("Unknown theme color"); // the error text may name a path
+	});
+
+	test("a render error never turns into an allow: the confirm answer no declines", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		driveDialogs(h, [], [], { theme: throwingTheme });
+		h.confirmAnswer = false;
+		expect((await toolCall(h, "bash", { command: "cargo build" })).block).toBe(true);
+		const ok = session({});
+		ok.responses = [ASK];
+		driveDialogs(ok, [], [], { theme: throwingTheme });
+		ok.confirmAnswer = true;
+		expect(await toolCall(ok, "bash", { command: "cargo build" })).toBeUndefined();
+	});
+
+	test("a render error with no ui.confirm denies", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		driveDialogs(h, [], [], { theme: throwingTheme });
+		delete (h.ctx.ui as any).confirm;
+		const r = await toolCall(h, "bash", { command: "cargo build" });
+		expect(r.block).toBe(true);
+	});
+
+	test("an input handler error closes the dialog and falls back to confirm", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		driveDialogs(h, [[DOWN]], [], { requestRenderThrows: true });
+		h.confirmAnswer = true;
+		expect(await toolCall(h, "bash", { command: "cargo build" })).toBeUndefined();
+		expect(h.confirms).toBe(1);
+		expect(h.notifies.some(([m]) => m.includes("ask dialog failed"))).toBe(true);
+	});
+
+	test("a ui.custom that rejects falls back to confirm", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		h.ctx.ui.custom = async () => {
+			throw new Error("custom UI is not available in this mode");
 		};
-	}
+		h.confirmAnswer = false;
+		const r = await toolCall(h, "bash", { command: "cargo build" });
+		expect(r.block).toBe(true);
+		expect(h.confirms).toBe(1);
+	});
+
+	test("a ui.custom that resolves with something that is not a choice falls back to confirm", async () => {
+		const h = session({});
+		h.responses = [ASK];
+		h.ctx.ui.custom = async () => "allow-everything";
+		h.confirmAnswer = false;
+		const r = await toolCall(h, "bash", { command: "cargo build" });
+		expect(r.block).toBe(true);
+		expect(h.confirms).toBe(1);
+	});
+
+	test("a protected-path ask whose dialog fails still falls back to confirm, with no model call", async () => {
+		const h = session({ gateOmpDir: true });
+		driveDialogs(h, [], [], { theme: throwingTheme });
+		h.confirmAnswer = false;
+		const r = await toolCall(h, "read", { path: "/proj/.omp/notes.md" });
+		expect(r.block).toBe(true);
+		expect(h.confirms).toBe(1);
+		expect(h.calls).toHaveLength(0);
+	});
+});
+
+describe("EXPLAIN-GATE role and decline explanation", () => {
+	const ASK = { text: "<verdict>ask</verdict> needs a human" };
 
 	test("the dialog offers the explanation-decline option; Explain only for asks whose content may reach a model", async () => {
 		const h = session({});
@@ -185,7 +290,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		h.responses = [ASK, { text: "Compiles the project; builds run arbitrary scripts." }];
 		h.inputs = ["does it touch the network?"];
 		const rendered: string[] = [];
-		driveDialogs(h, [[DOWN, DOWN, DOWN, "\r"], ["\r"]], rendered);
+		driveDialogs(h, [[DOWN, DOWN, DOWN, ENTER], [ENTER]], rendered);
 		const r = await toolCall(h, "bash", { command: "cargo build" });
 		expect(r).toBeUndefined(); // second dialog: Yes
 		expect(h.calls).toHaveLength(2);
@@ -209,8 +314,8 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		driveDialogs(
 			h,
 			[
-				[DOWN, DOWN, DOWN, "\r"],
-				[DOWN, "\r"],
+				[DOWN, DOWN, DOWN, ENTER],
+				[DOWN, ENTER],
 			],
 			[],
 		);
@@ -227,7 +332,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		h.findMap = { "mock/explain": { id: "explain-model" } };
 		h.responses = [ASK, { text: "ok" }];
 		h.inputs = [""];
-		driveDialogs(h, [[DOWN, DOWN, DOWN, "\r"], ["\r"]], []);
+		driveDialogs(h, [[DOWN, DOWN, DOWN, ENTER], [ENTER]], []);
 		await toolCall(h, "bash", { command: "cargo build" });
 		expect(h.calls[1].model).toBe("explain-model");
 		expect(h.calls[1].effort).toBe("low");
@@ -239,7 +344,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		h.responses = [ASK, new Error("boom")];
 		h.inputs = [""];
 		const rendered: string[] = [];
-		driveDialogs(h, [[DOWN, DOWN, DOWN, "\r"]], rendered); // second dialog: Escape
+		driveDialogs(h, [[DOWN, DOWN, DOWN, ENTER]], rendered); // second dialog: Escape
 		const r = await toolCall(h, "bash", { command: "cargo build" });
 		expect(h.notifies.some(([m, l]) => l === "warning" && m.includes("EXPLAIN-GATE failed") && m.includes("boom"))).toBe(true);
 		expect(rendered).toHaveLength(2);
@@ -252,7 +357,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		const h = session({});
 		h.responses = [ASK];
 		h.inputs = [undefined];
-		driveDialogs(h, [[DOWN, DOWN, DOWN, "\r"], ["\r"]], []);
+		driveDialogs(h, [[DOWN, DOWN, DOWN, ENTER], [ENTER]], []);
 		expect(await toolCall(h, "bash", { command: "cargo build" })).toBeUndefined();
 		expect(h.calls).toHaveLength(1);
 	});
@@ -261,7 +366,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		const h = session({});
 		h.responses = [ASK];
 		h.inputs = ["use npm ci instead\nthanks"];
-		driveDialogs(h, [[DOWN, DOWN, "\r"]], []);
+		driveDialogs(h, [[DOWN, DOWN, ENTER]], []);
 		const r = await toolCall(h, "bash", { command: "cargo build" });
 		expect(r.block).toBe(true);
 		expect(r.reason).toContain("user-declined");
@@ -272,13 +377,13 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		const back = session({});
 		back.responses = [ASK];
 		back.inputs = [undefined];
-		driveDialogs(back, [[DOWN, DOWN, "\r"], ["\r"]], []);
+		driveDialogs(back, [[DOWN, DOWN, ENTER], [ENTER]], []);
 		expect(await toolCall(back, "bash", { command: "cargo build" })).toBeUndefined();
 
 		const empty = session({});
 		empty.responses = [ASK];
 		empty.inputs = ["  "];
-		driveDialogs(empty, [[DOWN, DOWN, "\r"]], []);
+		driveDialogs(empty, [[DOWN, DOWN, ENTER]], []);
 		const r = await toolCall(empty, "bash", { command: "cargo build" });
 		expect(r.block).toBe(true);
 		expect(r.reason).not.toContain("saying");
@@ -287,7 +392,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 	test("protected-path ask: declining with an explanation works, and no model call is made", async () => {
 		const h = session({ gateOmpDir: true });
 		h.inputs = ["not that file"];
-		driveDialogs(h, [[DOWN, DOWN, "\r"]], []);
+		driveDialogs(h, [[DOWN, DOWN, ENTER]], []);
 		const r = await toolCall(h, "read", { path: "/proj/.omp/notes.md" });
 		expect(r.block).toBe(true);
 		expect(r.reason).toContain('saying: "not that file"');
@@ -308,7 +413,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		h.responses = [ASK, { text: "it runs your build script" }];
 		h.inputs = [""]; // empty question → default prompt, one EXPLAIN-GATE call
 		const rendered: string[] = [];
-		driveDialogs(h, [[DOWN, DOWN, DOWN, "\r"], ["\r"]], rendered);
+		driveDialogs(h, [[DOWN, DOWN, DOWN, ENTER], [ENTER]], rendered);
 		await toolCall(h, "bash", { command: "cargo build" });
 		expect(h.calls).toHaveLength(2); // classifier ask + EXPLAIN-GATE
 		expect(String(h.calls[1].systemPrompt)).toContain("EXPLAIN-GATE");
@@ -328,7 +433,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		// Both first-layer attempts fail, the fallback asks, and the human opens Explain.
 		h.responses = [new Error("first layer down"), new Error("first layer down"), ASK, { text: "it runs your build script" }];
 		h.inputs = [""];
-		driveDialogs(h, [[DOWN, DOWN, DOWN, "\r"], ["\r"]], []);
+		driveDialogs(h, [[DOWN, DOWN, DOWN, ENTER], [ENTER]], []);
 		await toolCall(h, "bash", { command: "cargo build" });
 		expect(h.calls.map((c) => c.model)).toEqual(["mock/glm", "mock/glm", "fb-model", "mock/glm"]);
 		expect(String(h.calls[3].systemPrompt)).toContain("EXPLAIN-GATE");
@@ -345,7 +450,7 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 		h.responses = [{ text: "it reads a private key" }];
 		h.inputs = [""];
 		const rendered: string[] = [];
-		driveDialogs(h, [[DOWN, DOWN, DOWN, "\r"], ["\r"]], rendered);
+		driveDialogs(h, [[DOWN, DOWN, DOWN, ENTER], [ENTER]], rendered);
 		await toolCall(h, "read", { path: target });
 		expect(h.calls).toHaveLength(1); // the EXPLAIN-GATE call; the rule ask made no classifier call
 		expect(String(h.calls[0].systemPrompt)).toContain("EXPLAIN-GATE");
@@ -355,57 +460,13 @@ describe.skip("EXPLAIN-GATE role and decline explanation", () => {
 	});
 });
 
-// TODO(TODO.md: Restore the rich ask dialog on omp 19): step 2 rebuilds the rich dialog; these tests are its acceptance tests.
-describe.skip("ask dialog mouse clicks", () => {
-	const ANSI = /\x1b\[[0-9;]*m/g;
-	const DOWN = "\x1b[B";
-	const UP = "\x1b[A";
+describe("ask dialog mouse clicks (pi only: omp exposes no layout)", () => {
 	const ASK = { text: "<verdict>ask</verdict> needs a human" };
 
-	type DialogComponent = { render(width: number): string[]; handleInput(data: string): void };
-	type FakeTui = { requestRender(): void; terminal?: { rows: number; columns: number }; children?: unknown[] };
-	type DialogFactory = (
-		tui: FakeTui,
-		theme: { fg(c: string, t: string): string; bold(t: string): string },
-		kb: undefined,
-		done: (r: unknown) => void,
-	) => DialogComponent;
-
-	/** Replays `keys` against the real dialog. A key given as a function receives the current render and returns the input (used to click a labelled row).
-	 *  `layout` hosts the dialog under a 3-line filler with terminal metrics, as a mouse-forwarding host would. */
-	function driveMouseDialog(h: Harness, keys: Array<string | ((lines: string[]) => string)>, opts: { layout: boolean }): void {
-		h.ctx.ui.custom = async (factory: DialogFactory) => {
-			const { initTheme } = await import("@earendil-works/pi-coding-agent");
-			initTheme("dark", false);
-			const fakeTheme = { fg: (_c: string, t: string) => t, bold: (t: string) => t };
-			const filler = { render: () => ["x", "x", "x"], invalidate() {} };
-			const tui: FakeTui = opts.layout
-				? { requestRender() {}, terminal: { rows: 200, columns: 80 }, children: [filler] }
-				: { requestRender() {} };
-			return new Promise((resolve) => {
-				const component = factory(tui, fakeTheme, undefined, resolve);
-				tui.children?.push(component);
-				for (const k of keys) {
-					const lines = component.render(80).map((l) => l.replace(ANSI, ""));
-					component.handleInput(typeof k === "function" ? k(lines) : k);
-				}
-			});
-		};
-	}
-
-	/** SGR click (button `b`, press `M` or release `m`) on the option labelled `label`, below the 3-line filler. */
-	const click =
-		(label: string, b = 0, kind: "M" | "m" = "M") =>
-		(lines: string[]): string => {
-			const i = lines.findIndex((l) => l.trim() === `→ ${label}` || l.trim() === label);
-			if (i < 0) throw new Error(`option ${label} not rendered`);
-			return `\x1b[<${b};5;${3 + i + 1}${kind}`;
-		};
-
-	const run = async (keys: Array<string | ((lines: string[]) => string)>, layout = true) => {
+	const run = async (keys: Key[], layout = true) => {
 		const h = session({});
 		h.responses = [ASK];
-		driveMouseDialog(h, keys, { layout });
+		driveDialogs(h, [keys], [], { layout });
 		return toolCall(h, "bash", { command: "cargo build" });
 	};
 
@@ -416,7 +477,7 @@ describe.skip("ask dialog mouse clicks", () => {
 	});
 
 	test("a single click never allows (initial Yes highlight does not arm a confirm)", async () => {
-		const r = await run([click("Yes"), "\x1b"]);
+		const r = await run([click("Yes"), ESCAPE]);
 		expect(r.block).toBe(true);
 	});
 
@@ -425,22 +486,22 @@ describe.skip("ask dialog mouse clicks", () => {
 	});
 
 	test("keyboard moves disarm the confirm click", async () => {
-		const r = await run([click("Yes"), DOWN, UP, click("Yes"), "\x1b"]);
+		const r = await run([click("Yes"), DOWN, UP, click("Yes"), ESCAPE]);
 		expect(r.block).toBe(true);
 	});
 
 	test("a click on another row re-arms instead of confirming the first", async () => {
-		const r = await run([click("No"), click("Yes"), click("No"), "\x1b"]);
+		const r = await run([click("No"), click("Yes"), click("No"), ESCAPE]);
 		expect(r.block).toBe(true);
 	});
 
 	test("releases and wheel events are ignored", async () => {
-		const r = await run([click("Yes", 0, "m"), click("Yes", 0, "m"), click("Yes", 64), click("Yes", 64), "\x1b"]);
+		const r = await run([click("Yes", 0, "m"), click("Yes", 0, "m"), click("Yes", 64), click("Yes", 64), ESCAPE]);
 		expect(r.block).toBe(true);
 	});
 
 	test("host without layout metrics: clicks are ignored without throwing", async () => {
-		const r = await run(["\x1b[<0;5;7M", "\x1b[<0;5;7M", "\x1b"], false);
+		const r = await run(["\x1b[<0;5;7M", "\x1b[<0;5;7M", ESCAPE], false);
 		expect(r.block).toBe(true);
 	});
 });

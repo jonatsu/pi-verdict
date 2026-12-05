@@ -20,7 +20,7 @@ They are **never** real dependencies: the host provides them, and a copy install
 give them a second module instance, which the omp compat layer avoids by routing these specifiers to the host's
 own copy. The peer range `>=0.84.0` expresses the API line the code targets.
 
-No file under `extensions/` imports `@earendil-works/pi-tui`, and none may: see "pi-tui is refused on omp" below.
+No file under `extensions/` imports `@earendil-works/pi-tui`, and none may: see "pi-tui is refused on omp" below. The ask dialog is a plain object for that reason (see "Ask dialogs").
 
 ## Resolution per host
 
@@ -78,7 +78,8 @@ same test as above pins this.
 ## Verified against
 
 omp 19.2.1 (source at tag `v19.2.1`, the version `omp --version` reports; packages `@oh-my-pi/pi-ai`,
-`@oh-my-pi/pi-coding-agent` and `@oh-my-pi/pi-tui` at 19.2.1) on Linux, read on 2026-12-05; devDependency line pi
+`@oh-my-pi/pi-coding-agent` and `@oh-my-pi/pi-tui` at 19.2.1) on Linux, read on 2026-12-05, and the ask dialog run in
+omp's interactive TUI on that version through tmux; devDependency line pi
 0.84.3 (`@earendil-works/*@0.84.3`).
 
 ## The handler budget
@@ -100,10 +101,36 @@ before the dialog closes. Source: `extensibility/extensions/runner.ts` (`emitToo
 
 ## Ask dialogs
 
-Every ask, on pi and on omp, opens the host's plain `ui.confirm` (`confirmAsk`, `extensions/pi-verdict/ui/dialog.ts`).
-The choices "No, with explanation…" and "Explain…" are therefore not offered. On omp a `confirm` opened through the
-handler's own `ctx.ui` pauses the handler budget (`createHandlerUIContext`, see "The handler budget"). A richer dialog
-must not import a host UI package, because omp refuses the pi-tui import (see "pi-tui is refused on omp").
+Every ask opens a rich dialog through `ui.custom` (`confirmAsk`, `extensions/pi-verdict/ui/dialog.ts`) on pi and on omp.
+The dialog is a plain object with `render(width)`, `handleInput(data)` and `invalidate()`, so neither host needs a UI
+package from the extension: pi mounts it as a `Component`, and omp 19 mounts it as `ExtensionRows` (`render`,
+`handleInput`, `dispose`; `extensibility/extensions/render-types.ts`). It offers Yes, No, "No, with explanation…" and,
+when the ask may reach a model, "Explain…". The pieces of the contract the dialog relies on:
+
+| Host fact | pi | omp 19.2.1 |
+|---|---|---|
+| Factory arguments | `(tui, theme, keybindings, done)` | `(ui, theme, keybindings, done)`; `ui` has `requestRender`, `size` and `suspend`, and no layout |
+| Theme | `fg(color, text)`, `bold` | `ExtensionTheme`: `fg` throws on an unknown color name, so the dialog uses names every theme declares (`accent`, `border`, `toolTitle`, `muted`, `dim`, `text`, `success`, `warning`, `error`) |
+| Key input | raw terminal data to `handleInput` | raw bytes of each key (`key.raw`), and a paste as bracketed bytes |
+| Keybindings manager | `matches(rawData, id)`, `getKeys(id)` | `matchesId(keyId, id)`, `keysFor(id)`; `matches` takes a decoded `KeyEvent`, so it never matches raw data |
+| A row wider than the terminal | the main-screen TUI writes a crash log and throws (`tui-main-screen.js`, 0.84.3) | cut to the width |
+| A throw while drawing | not read; the dialog catches its own | one error row, and the view stays open; the dialog catches its own |
+| Abort | `custom` takes no signal | `options.signal` closes the view and rejects the promise |
+| RPC mode | `custom` returns undefined | `custom` returns undefined |
+| Handler budget | none | `ctx.ui.custom` on the handler's own UI pauses the budget once the component exists (`createHandlerUIContext`); a subagent's dialog on the root UI does not |
+| Mouse | SGR reports reach `handleInput`; the TUI exposes `children` and `terminal.rows` | no layout, so click mapping (`dialog-mouse.ts`) finds no row and clicks do nothing |
+
+The dialog wraps plain text to the width before it styles it, so no row is wider than the terminal on either host. The width count assigns two columns to the wide and emoji ranges and one to anything else, and over-counts combining marks. A character that a terminal draws wide and that lies outside those ranges is the one case that can overflow a row. It
+reads its keys through the `keybindings` argument of the factory: it asks the manager in whichever shape the host has,
+and always honors Enter, Escape, the arrow keys, `k` and `j`, so no rebinding locks the user out. It shows code as
+plain fenced lines with no syntax highlighting, because pi's markdown renderer and `getMarkdownTheme` are not available on omp.
+
+The fallback chain fails closed. The dialog catches its own render and input errors, closes with no answer and warns
+once, naming the error class and never its message (a message can name a protected path, ADR-0002). `confirmAsk` then
+asks through `ui.confirm` instead. It does the same when the host has no `custom`, runs no component, rejects, or
+resolves with something that is not a choice. With no `ui.confirm` either, the ask is denied and the user is told. On
+omp a `confirm` opened through the handler's own `ctx.ui` pauses the handler budget (`createHandlerUIContext`, see
+"The handler budget").
 
 ## The status widget
 

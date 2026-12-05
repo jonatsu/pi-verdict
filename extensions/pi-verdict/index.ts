@@ -38,8 +38,11 @@ export { BASH_MAX_MATCH_LEN, gitPushForce, isForceFlag } from "./shell.ts";
 export { shellWords } from "./shell-words.ts";
 export { type RulesLoadReport, SessionState } from "./state.ts";
 export { subagentIdentity } from "./subagent.ts";
-export { type AskChoice, type AskDecision, approveCodeMarkdown, displaySafe, renderJevBar } from "./ui/dialog.ts";
+export { approveCodeMarkdown } from "./ui/code-view.ts";
+export type { AskChoice, AskDecision } from "./ui/dialog-types.ts";
+export { displaySafe } from "./ui/display-safe.ts";
 export { type FooterInfo, renderFooter } from "./ui/footer.ts";
+export { renderJevBar } from "./ui/jev-bar.ts";
 
 // ============================================================================
 // Extension entry

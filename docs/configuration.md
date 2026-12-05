@@ -305,7 +305,7 @@ Two caveats are recorded in [ADR-0003](adr/0003-jev-decisions-adapter.md). The `
 
 The call makes one attempt, bounded by `EXPLAIN_GATE_TIMEOUT_MS` (30 s; [Limits](#limits)). It carries the sanitized transcript, the full code under review and the gate's stated reason under a fixed system prompt. Its answer is advisory text rendered in the dialog only: it never reaches the agent, the verdict, the audit log or the classifier. Protected-path asks (`denyPaths` hits and the `.omp` gate) never offer Explain…, because their path plaintext is UI-only ([ADR-0002](adr/0002-deny-paths-deterministic-ask.md)).
 
-The dialog's No, with explanation… option is available for every ask and forwards your text to the agent in the block reason. Both keys are user-only. Until the ask dialog is rebuilt without a host UI import, every ask is a plain yes/no confirm, so neither option is offered and these keys have no effect; `TODO.md` tracks the rebuild.
+The dialog's No, with explanation… option is available for every ask and forwards your text to the agent in the block reason. Both keys are user-only. When the host cannot show the dialog, the ask falls back to a plain yes/no confirm, and neither option is offered.
 
 ### `classifierMinConfidence`
 
