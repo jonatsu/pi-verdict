@@ -23,8 +23,8 @@ const GLOB_CHARS = /[*?[]/;
 /** Matches an option word that holds an expansion: a `$`, a `~` or a glob metacharacter. */
 const OPTION_EXPANSION = /[$~*?[]/;
 
-/** Commands that walk every directory operand recursively whatever their options. */
-const ALWAYS_RECURSIVE: ReadonlySet<string> = new Set([
+/** Commands that walk every directory operand recursively whatever their options. Exported read-only for tests. */
+export const ALWAYS_RECURSIVE: ReadonlySet<string> = new Set([
 	"rg",
 	"ag",
 	"ack",
@@ -47,8 +47,8 @@ const ALWAYS_RECURSIVE: ReadonlySet<string> = new Set([
 const GREP_RECURSION = { short: /[rRd]/, long: ["--recursive", "--dereference-recursive", "--directories"] } as const;
 
 /** The options that make a command walk its directory operands: short letters (also inside a bundle
- *  such as `-rn`) and long names (also abbreviated, as getopt accepts a unique prefix). */
-const RECURSIVE_OPTIONS: Readonly<Record<string, { readonly short: RegExp; readonly long: readonly string[] }>> = {
+ *  such as `-rn`) and long names (also abbreviated, as getopt accepts a unique prefix). Exported read-only for tests. */
+export const RECURSIVE_OPTIONS: Readonly<Record<string, { readonly short: RegExp; readonly long: readonly string[] }>> = {
 	grep: GREP_RECURSION,
 	egrep: GREP_RECURSION,
 	fgrep: GREP_RECURSION,

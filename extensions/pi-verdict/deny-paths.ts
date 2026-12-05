@@ -45,6 +45,12 @@ for (let c = 0; c < 128; c++) {
 const isW2 = (s: string, i: number): boolean => i < s.length && s.charCodeAt(i) < 128 && TOKEN_W2[s.charCodeAt(i)] === 1;
 const isW4 = (s: string, i: number): boolean => i < s.length && s.charCodeAt(i) < 128 && TOKEN_W4[s.charCodeAt(i)] === 1;
 
+/** An operation count a test passes in to check linear work without a clock: `bashPathTokens` adds one tick per
+ *  character of its precompute pass, per scan position and per repetition it consumes. */
+export interface WorkCounter {
+	ops: number;
+}
+
 /** #32: linear tokenizer for BASH_PATH_TOKENS — one deterministic pass, provably
  *  O(n): each alternative parses greedily with at most a bounded (≤ 2) retry, and
  *  the scan position only advances. The regex oracle's matchAll semantics are
@@ -63,9 +69,10 @@ const isW4 = (s: string, i: number): boolean => i < s.length && s.charCodeAt(i) 
  *    viable '/' at or before e and extends greedily. This is exactly where the
  *    regex paid O(n) per start position on failure; the scan computes it in O(1)
  *    amortized. */
-export function bashPathTokens(command: string): string[] {
+export function bashPathTokens(command: string, work?: WorkCounter): string[] {
 	const s = command;
 	const n = s.length;
+	let ops = n; // the precompute pass below reads each character once
 	// Right-to-left precompute of maximal-run ends — the single pass that makes every
 	// position O(1): runEndX[i] = first index >= i not in class X (i when s[i] itself
 	// is out of class; n at the end of string).
@@ -80,12 +87,14 @@ export function bashPathTokens(command: string): string[] {
 	const out: string[] = [];
 	let p = 0;
 	while (p < n) {
+		ops++;
 		const c = s[p];
 		let m = 0; // match end (exclusive); 0 = no match at p
 		if (c === "~" || s.startsWith("$HOME", p)) {
 			// alt1: deterministic greedy (/ + W2-run) repetitions
 			let q = c === "~" ? p + 1 : p + 5;
 			for (;;) {
+				ops++;
 				if (s[q] === "/" && isW2(s, q + 1)) q = runEnd2[q + 1];
 				else break;
 			}
@@ -94,6 +103,7 @@ export function bashPathTokens(command: string): string[] {
 			// alt2: (W2-run + /) pairs while possible, then the trailing W2-run
 			let q = p + 1;
 			for (;;) {
+				ops++;
 				if (!isW2(s, q)) break; // empty tail — the match is the consumed prefix
 				const r = runEnd2[q];
 				if (s[r] !== "/") {
@@ -109,6 +119,7 @@ export function bashPathTokens(command: string): string[] {
 				if (s[q] !== "/" || !isW2(s, q + 1)) return null;
 				let r = q;
 				for (;;) {
+					ops++;
 					if (s[r] === "/" && isW2(s, r + 1)) r = runEnd2[r + 1];
 					else break;
 				}
@@ -125,6 +136,7 @@ export function bashPathTokens(command: string): string[] {
 			if (s[e] === "/" && isW4(s, e + 1)) {
 				let q = e;
 				for (;;) {
+					ops++;
 					if (s[q] === "/" && isW4(s, q + 1)) q = runEnd4[q + 1];
 					else break;
 				}
@@ -138,6 +150,7 @@ export function bashPathTokens(command: string): string[] {
 			p++;
 		}
 	}
+	if (work) work.ops += ops;
 	return out;
 }
 
@@ -175,19 +188,20 @@ export type CandidateDirection = "touched" | "written";
  *  (an unknown tool's shape-inferred fields are included here, unlike userRuleTargets).
  *  Scope tools with an omitted/empty path contribute the cwd: their search scope
  *  IS the cwd subtree (#48). A known observing call contributes nothing when only
- *  `written` targets are asked for. */
+ *  `written` targets are asked for. `work` receives the operation count of the path-token scan. */
 export function callPathCandidates(
 	toolName: string,
 	input: Record<string, unknown>,
 	cwd: string,
 	direction: CandidateDirection = "touched",
+	work?: WorkCounter,
 ): string[] {
 	if (isCommandTool(toolName)) {
 		// win32: backslash-separated paths (`C:\proj\f`) are the native spelling; BASH_PATH_TOKENS is
 		// "/"-only, so unify separators first (drive letter is skipped by the absolute-path branch;
 		// a mis-read shell escape only yields extra candidates — false positives ask, the safe direction)
 		const cmd = commandText(input);
-		const tokens = bashPathTokens(commandForPathTokens(cmd, path.sep === "\\"));
+		const tokens = bashPathTokens(commandForPathTokens(cmd, path.sep === "\\"), work);
 		// A command that names the directory it runs in touches that directory (`resolveCommandCwd` resolved it into `cwd`).
 		return typeof input.cwd === "string" && input.cwd !== "" ? [cwd, ...tokens] : tokens;
 	}
@@ -202,7 +216,7 @@ export function callPathCandidates(
 	// kind "code" (eval): denyPaths extraction also runs over the code text via the
 	// same path-token scan bash commands use — an eval cell is free-form text, not a shell
 	// command line, but a path mention in it is exactly as real a signal.
-	const codeTokens = access.kind === "code" && access.command !== null ? bashPathTokens(access.command) : [];
+	const codeTokens = access.kind === "code" && access.command !== null ? bashPathTokens(access.command, work) : [];
 	return [...access.gradedReads, ...access.gradedWrites, ...codeTokens];
 }
 

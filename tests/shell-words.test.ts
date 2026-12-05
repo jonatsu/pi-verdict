@@ -1,6 +1,7 @@
 /** The shell-word view: git push force detection and bash path-token extraction. */
 import { describe, expect, test } from "bun:test";
 import * as path from "node:path";
+import { callPathCandidates, type WorkCounter } from "../extensions/pi-verdict/deny-paths.ts";
 import { adjudicate, BASH_PATH_TOKENS, bashPathTokens, gitPushForce, SessionState, shellWords } from "../extensions/pi-verdict/index.ts";
 import { adjudicateEnv } from "./helpers/adjudicate-env.ts";
 import { setConfig, useTestAgentDir } from "./helpers/harness.ts";
@@ -84,17 +85,29 @@ describe("gitPushForce shell-word view", () => {
 describe("bash path-token extraction (#32: linear tokenizer, regex as oracle)", () => {
 	const oracle = (s: string) => [...s.matchAll(BASH_PATH_TOKENS)].map((m) => m[0]);
 
-	// A quadratic scan of a 200k-character command takes minutes, so the test timeout is the linear-time check; no
-	// production counter exists to count the work, and an elapsed-time threshold flakes on a loaded machine.
+	/** The operation count of one extraction, read through the counter seam instead of a clock. */
+	const opsOf = (command: string): number => {
+		const work: WorkCounter = { ops: 0 };
+		bashPathTokens(command, work);
+		return work.ops;
+	};
+	/** Linear work: doubling the input at most doubles the count, plus a constant for the loop edges. */
+	const expectLinear = (name: string, half: number, full: number) => expect([name, full <= 2 * half + 16]).toEqual([name, true]);
+
+	// The operation count pins linear work, because an elapsed-time threshold flakes on a loaded machine; a quadratic
+	// scan of a 200k-character command takes minutes, so the test timeout stays as the backstop.
 	test("200k-character adversarial shapes extract to the expected tokens", () => {
-		const shapes: Array<[name: string, command: string, tokens: number]> = [
-			["pure word run, no slash", "a".repeat(200_000), 0],
-			["word run + single trailing slash", "a".repeat(199_999) + "/", 1],
-			["absolute, no closing segment", "/" + "a".repeat(199_999), 1],
-			["slash-terminated segment flood", ("ab" + "/").repeat(66_666), 2],
-			["alt1 prefix flood, no slash", "~".repeat(200_000), 200_000],
+		const shapes: Array<[name: string, command: (n: number) => string, tokens: number]> = [
+			["pure word run, no slash", (n) => "a".repeat(n), 0],
+			["word run + single trailing slash", (n) => "a".repeat(n - 1) + "/", 1],
+			["absolute, no closing segment", (n) => "/" + "a".repeat(n - 1), 1],
+			["slash-terminated segment flood", (n) => ("ab" + "/").repeat(Math.floor(n / 3)), 2],
+			["alt1 prefix flood, no slash", (n) => "~".repeat(n), 200_000],
 		];
-		for (const [name, command, tokens] of shapes) expect(bashPathTokens(command).length, name).toBe(tokens);
+		for (const [name, command, tokens] of shapes) {
+			expect(bashPathTokens(command(200_000)).length, name).toBe(tokens);
+			expectLinear(name, opsOf(command(100_000)), opsOf(command(200_000)));
+		}
 	}, 2_000);
 
 	test("denyPaths-configured adjudication of a 200k flood ends in the over-cap ask", async () => {
@@ -106,6 +119,13 @@ describe("bash path-token extraction (#32: linear tokenizer, regex as oracle)", 
 		// the denyPaths candidate extraction runs first and must stay linear for this call to return (the timeout).
 		expect(verdict).toMatchObject({ verdict: "ask", source: "rule" });
 		expect(verdict.reason).toContain("too long");
+		// The extraction the adjudication ran does linear work: twice the flood costs at most twice the operations.
+		const candidateOps = (segments: number): number => {
+			const work: WorkCounter = { ops: 0 };
+			callPathCandidates("bash", { command: ("ab" + "/").repeat(segments) }, TMP_AGENT, "touched", work);
+			return work.ops;
+		};
+		expectLinear("candidate extraction", candidateOps(33_333), candidateOps(66_666));
 	}, 2_000);
 
 	test("tokenization matches the regex oracle across edge cases and deterministic fuzz input", () => {

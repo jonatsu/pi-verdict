@@ -90,7 +90,7 @@ function agentDbS0(): S0Entry[] {
 // the occasional false positive fails toward deny (safe direction).
 /** One S0 entry: its id, which `floorOverrides` and the audit name as `S0:<id>` (ADR-0013), its pattern, and the
  *  forms the pattern matches that are no secret. */
-interface S0Entry {
+export interface S0Entry {
 	readonly id: string;
 	readonly rule: RegExp;
 	readonly exempt?: (form: string) => boolean;
@@ -111,7 +111,7 @@ function namedSourceFile(form: string): boolean {
 /** The S0 entries that name a credential inside a directory, each with the home-relative directories it
  *  guards there, so a recursive search of a parent (`s0DirectoryBeneath`) reads the same set the path
  *  grade does. */
-const S0_DIRECTORY_RULES: readonly (S0Entry & { readonly homeDirs: readonly string[] })[] = [
+export const S0_DIRECTORY_RULES: readonly (S0Entry & { readonly homeDirs: readonly string[] })[] = [
 	{ id: "ssh", rule: /\.ssh(\/|$)/i, homeDirs: [".ssh"] },
 	{ id: "aws", rule: /\.aws(\/|$)/i, homeDirs: [".aws"] },
 	{ id: "gnupg", rule: /\.gnupg(\/|$)/i, homeDirs: [".gnupg"] },
@@ -131,7 +131,8 @@ const S0_DIRECTORY_RULES: readonly (S0Entry & { readonly homeDirs: readonly stri
 	},
 ];
 
-const S0_SECRET: readonly S0Entry[] = [
+/** Every static S0 entry, exported read-only so a test derives one case per entry. */
+export const S0_SECRET: readonly S0Entry[] = [
 	...S0_DIRECTORY_RULES,
 	// The dotless credential homes under `~/.config` and their XDG alternatives live in `anchoredS0`.
 	// `.env` and its variants, but not the templates a project ships: `.env.dist` and any `.env*` name ending in

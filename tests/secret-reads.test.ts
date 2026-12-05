@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { S0_DIRECTORY_RULES, S0_SECRET, type S0Entry, s0ReadHits } from "../extensions/pi-verdict/floor.ts";
 import { type Harness, session, type setConfig, toolCall, useTestAgentDir } from "./helpers/harness.ts";
 import { plannedTempDir } from "./helpers/temp.ts";
 
@@ -29,6 +30,36 @@ describe("secret signatures (ADR-0013)", () => {
 			expect([name, String(r?.reason)]).toEqual([name, expect.stringContaining("S0")]);
 		}
 	});
+
+	// One case per entry of the exported table. Names come from the entry's own id and home directories, filtered by
+	// its own pattern, so a new entry is tested without an edit here. An entry none of these shapes fits fails loudly.
+	const LEAVES = ["", "/x", "/auth.json", "/config.json", "/credentials", "/agent.db"];
+	const witnessNames = (entry: S0Entry): string[] => {
+		const homeDirs = S0_DIRECTORY_RULES.find((d) => d.id === entry.id)?.homeDirs ?? [];
+		const candidates = [
+			entry.id,
+			`.${entry.id}`,
+			`a.${entry.id}`,
+			`a_${entry.id}`,
+			entry.id.replaceAll("-", "_"),
+			"/proc/self/environ",
+			...homeDirs.flatMap((dir) => LEAVES.map((leaf) => dir + leaf)),
+		];
+		return candidates.filter((name) => entry.rule.test(name) && !entry.exempt?.(name));
+	};
+	for (const entry of S0_SECRET) {
+		test(`every name the S0:${entry.id} pattern matches is an S0 deny`, async () => {
+			const names = witnessNames(entry);
+			expect(names.length, `no witness name fits S0:${entry.id}; add its shape to witnessNames`).toBeGreaterThan(0);
+			const h = headless();
+			for (const name of names) {
+				const target = path.isAbsolute(name) ? name : path.join(PROJ, name);
+				expect([name, s0ReadHits(target, PROJ).rules]).toEqual([name, expect.arrayContaining([`S0:${entry.id}`])]);
+				const r = await toolCall(h, "read", { path: target });
+				expect([name, String(r?.reason)]).toEqual([name, expect.stringContaining("S0")]);
+			}
+		});
+	}
 
 	test("a read of a public key or a shipped .env template is the floor's allow", async () => {
 		const h = headless();

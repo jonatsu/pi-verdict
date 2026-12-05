@@ -4,10 +4,11 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { agentDirPath } from "../extensions/pi-verdict/agent-dir.ts";
-import { allowOperandsAdmit, MAX_GRADED_OPERANDS } from "../extensions/pi-verdict/allow-operands.ts";
+import { ALWAYS_RECURSIVE, allowOperandsAdmit, MAX_GRADED_OPERANDS, RECURSIVE_OPTIONS } from "../extensions/pi-verdict/allow-operands.ts";
 import { setXdgConfigRootsForTests } from "../extensions/pi-verdict/floor-roots.ts";
 import { adjudicate, SessionState } from "../extensions/pi-verdict/index.ts";
 import { shellStateOf } from "../extensions/pi-verdict/shell-state.ts";
+import { MIN_LONG_PREFIX } from "../extensions/pi-verdict/shell-words.ts";
 import { adjudicateEnv } from "./helpers/adjudicate-env.ts";
 import { session, setConfig, toolCall, useTestAgentDir } from "./helpers/harness.ts";
 import { withTempDir } from "./helpers/temp.ts";
@@ -268,6 +269,30 @@ describe("allow operand grading (ADR-0008 amendment)", () => {
 			await reachesClassifier([allow], command);
 		});
 	}
+	// One case per entry of the exported tables, so a new entry is tested without an edit here. The operand `~` holds
+	// a credential directory, so a command graded as recursive is refused over it.
+	describe("every recursive-command table entry is graded as recursive", () => {
+		const admits = (command: string) => allowOperandsAdmit(command, operandContext("/proj"));
+		const LETTERS = [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+		for (const name of ALWAYS_RECURSIVE) {
+			test(`${name} walks its directory operands whatever its options`, () => {
+				expect(admits(`${name} x ~`)).toBe(false);
+			});
+		}
+		for (const [name, options] of Object.entries(RECURSIVE_OPTIONS)) {
+			const short = LETTERS.filter((letter) => options.short.test(letter));
+			const long = options.long.flatMap((full) => [full, full.slice(0, MIN_LONG_PREFIX)]);
+			test(`${name} walks its directory operands with each recursive option`, () => {
+				expect(short.length + long.length).toBeGreaterThan(0);
+				for (const option of [...short.map((letter) => `-${letter}`), ...long]) {
+					expect([option, admits(`${name} ${option} x ~`)]).toEqual([option, false]);
+				}
+			});
+			test(`${name} without a recursive option leaves a home operand to the plain read grading`, () => {
+				expect(admits(`${name} x ~`)).toBe(true);
+			});
+		}
+	});
 	describe("credential trees the S0 grading reads", () => {
 		const home = os.homedir();
 		const refused = (dir: string) => expect(allowOperandsAdmit(`grep -r x ${dir}`, operandContext("/proj"))).toBe(false);
