@@ -3,9 +3,19 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { HOME_VARIABLE, MAX_GRADED_OPERANDS } from "./allow-operands.ts";
 import { s0NameHits, s0ReadHits } from "./floor.ts";
+import { globMatches, globTokens } from "./glob-match.ts";
 import { READERS, type ReaderSpec, XARGS } from "./secret-readers.ts";
 import type { FloorHit } from "./shell.ts";
-import { ASSIGNMENT, afterWrapper, PREFIX_WORDS, type SoundPrefix, soundPrefix, WRAPPERS, wordBasename } from "./shell-words.ts";
+import {
+	ASSIGNMENT,
+	afterWrapper,
+	PREFIX_WORDS,
+	SHELL_RECURSION_DEPTH,
+	type SoundPrefix,
+	soundPrefix,
+	WRAPPERS,
+	wordBasename,
+} from "./shell-words.ts";
 
 // ============================================================================
 // Floor: a shell command that reads a secret file (ADR-0014)
@@ -42,8 +52,6 @@ const SQLITE_VALUES = new Set([
 ]);
 /** openssl options whose value is a file it reads. */
 const OPENSSL_FILES = new Set(["-in", "-inkey", "-key", "-kfile", "-CAkey", "-signkey"]);
-
-const SHELL_RECURSION_DEPTH = 3;
 
 /** Glob entries examined per call; past it, globs are left to the classifier, so a large directory cannot stall
  *  the gate. */
@@ -379,7 +387,7 @@ class OperandGrader {
 	 *  leading dot matched only by a pattern that starts with one, and nothing when nothing matches. Past
 	 *  `GLOB_NAME_LIMIT` names examined in one call, globs are left to the classifier. */
 	private globbed(dir: string, pattern: string): void {
-		const tokens = globTokens(pattern);
+		const tokens = globTokens(pattern, "exact");
 		if (tokens === null) return;
 		const hidden = pattern.startsWith(".");
 		for (const base of path.isAbsolute(dir) ? ["/"] : this.bases) {
@@ -406,64 +414,6 @@ class OperandGrader {
 		this.listings.set(dir, names);
 		return names;
 	}
-}
-
-/** One element of a one-segment glob: a run of `*`, or a test for a single character. */
-type GlobToken = { readonly kind: "star" } | { readonly kind: "char"; readonly test: (c: string) => boolean };
-
-/** Parses a one-segment glob, or returns null for a form this does not model: an unclosed bracket, a
- *  character class (`[[:alpha:]]`), a backslash or a reversed range. A `]` right after `[` or `[!` is a member. */
-function globTokens(pattern: string): GlobToken[] | null {
-	const tokens: GlobToken[] = [];
-	for (let k = 0; k < pattern.length; k++) {
-		const c = pattern[k];
-		if (c === "\\") return null;
-		if (c === "*") {
-			if (tokens.at(-1)?.kind !== "star") tokens.push({ kind: "star" });
-		} else if (c === "?") tokens.push({ kind: "char", test: () => true });
-		else if (c === "[") {
-			let j = k + 1;
-			const negate = pattern[j] === "!" || pattern[j] === "^";
-			if (negate) j++;
-			const members: [string, string][] = [];
-			for (let first = true; j < pattern.length && (first || pattern[j] !== "]"); first = false) {
-				if (pattern[j] === "[" || pattern[j] === "\\") return null;
-				const ranged = pattern[j + 1] === "-" && pattern[j + 2] !== undefined && pattern[j + 2] !== "]";
-				const range: [string, string] = ranged ? [pattern[j], pattern[j + 2]] : [pattern[j], pattern[j]];
-				if (range[0] > range[1]) return null;
-				members.push(range);
-				j += ranged ? 3 : 1;
-			}
-			if (j >= pattern.length) return null;
-			tokens.push({ kind: "char", test: (ch) => negate !== members.some(([lo, hi]) => ch >= lo && ch <= hi) });
-			k = j;
-		} else tokens.push({ kind: "char", test: (ch) => ch === c });
-	}
-	return tokens;
-}
-
-/** Whether a name matches glob tokens. Greedy, backtracking only to the last star, so the cost is bounded by
- *  the name's length times the pattern's, never exponential. */
-function globMatches(tokens: readonly GlobToken[], name: string): boolean {
-	let t = 0;
-	let s = 0;
-	let star = -1;
-	let resume = 0;
-	while (s < name.length) {
-		const token = tokens[t];
-		if (token?.kind === "char" && token.test(name[s])) {
-			t++;
-			s++;
-		} else if (token?.kind === "star") {
-			star = t++;
-			resume = s;
-		} else if (star !== -1) {
-			t = star + 1;
-			s = ++resume;
-		} else return false;
-	}
-	while (tokens[t]?.kind === "star") t++;
-	return t === tokens.length;
 }
 
 /**

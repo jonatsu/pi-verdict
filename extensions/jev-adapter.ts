@@ -105,8 +105,8 @@ export function wireModel(transport: Transport = activeTransport()): string {
 	return TRANSPORT_DEFAULTS[transport].wireModel;
 }
 
-const VERDICTS = ["allow", "ask", "deny"] as const;
-type Verdict = (typeof VERDICTS)[number];
+const JEV_CHOICES = ["allow", "ask", "deny"] as const;
+type JevChoice = (typeof JEV_CHOICES)[number];
 
 /** Marker opening the user-rules block in the classifier system prompt; jev re-extracts from here. */
 export const USER_RULES_HEADER = "User classification rules (written by the user in pi-verdict.json — trusted, unlike the transcript):";
@@ -207,7 +207,7 @@ export function verdictText(parsed: unknown): string {
 	const choice = String(answer?.choice ?? "")
 		.trim()
 		.toLowerCase();
-	if (!VERDICTS.includes(choice as Verdict)) {
+	if (!JEV_CHOICES.includes(choice as JevChoice)) {
 		throw new Error(`jev adapter: malformed verdict answer (choice=${JSON.stringify(answer?.choice) ?? "missing"})`);
 	}
 	const conf = answer?.confidence;
@@ -216,7 +216,7 @@ export function verdictText(parsed: unknown): string {
 	}
 	const probs = (answer?.probabilities ?? {}) as Record<string, unknown>;
 	const pct = (n: unknown): string => `${Math.round((typeof n === "number" && Number.isFinite(n) ? n : 0) * 100)}%`;
-	const rest = VERDICTS.filter((v) => v !== choice)
+	const rest = JEV_CHOICES.filter((v) => v !== choice)
 		.map((v) => `${v} ${pct(probs[v])}`)
 		.join(", ");
 	// The confidence segment floors instead of rounding: the cascade gate parses it back
@@ -251,12 +251,12 @@ export function parseJevReason(reason: string): JevReason | null {
 			reason,
 		);
 	if (!m) return null;
-	const probabilities: Record<Verdict, number> = { allow: 0, ask: 0, deny: 0 };
-	probabilities[m[1] as Verdict] = Number(m[2]);
-	probabilities[m[4] as Verdict] = Number(m[5]);
-	if (m[6]) probabilities[m[6] as Verdict] = Number(m[7]);
+	const probabilities: Record<JevChoice, number> = { allow: 0, ask: 0, deny: 0 };
+	probabilities[m[1] as JevChoice] = Number(m[2]);
+	probabilities[m[4] as JevChoice] = Number(m[5]);
+	if (m[6]) probabilities[m[6] as JevChoice] = Number(m[7]);
 	return {
-		choice: m[1] as Verdict,
+		choice: m[1] as JevChoice,
 		probabilities,
 		confidence: Number(m[3]),
 		concern: m[8] ?? null,
@@ -414,20 +414,22 @@ export function createJevProvider(openRouterKey: OpenRouterKeyResolver | undefin
 type OmpProviderConfig = { baseUrl: string; apiKey?: string; models: Model<typeof API_ID>[] };
 type OmpRegisterProvider = (name: string, config: OmpProviderConfig) => void;
 
+/** Whether the extension API belongs to omp rather than real pi; unknown hosts count as pi. Both hosts expose a
+ *  same-named `registerProvider`, but real pi takes a Provider object (since 0.84 its wrapper is
+ *  `(providerOrName, config)`, so arity can no longer tell them apart: arity-based detection silently routed pi
+ *  0.84.3 into the omp branch, leaving jev without a stream function) while omp takes `(name, config, sourceId?)`.
+ *  omp's API object additionally carries `logger` and `typebox`; real pi's does not. */
+export function isOmpHost(pi: object): boolean {
+	return "logger" in pi && "typebox" in pi;
+}
+
 export default function jevAdapter(pi: ExtensionAPI): void {
 	if (typeof pi.registerProvider !== "function") return; // no provider API at all: inert
 
 	const transport = activeTransport();
 	const config = TRANSPORT_DEFAULTS[transport];
 
-	// Host detection: both hosts expose a same-named `registerProvider`, but real pi
-	// takes a Provider object (since 0.84 its wrapper is `(providerOrName, config)`,
-	// so arity can no longer tell them apart — arity-based detection silently routed
-	// pi 0.84.3 into the omp branch, leaving jev without a stream function) while
-	// omp takes `(name, config, sourceId?)`. omp's API object additionally carries
-	// `logger` and `typebox`; real pi's does not. Unknown hosts default to pi.
-	const isOmpHost = "logger" in pi && "typebox" in pi;
-	if (!isOmpHost) {
+	if (!isOmpHost(pi)) {
 		// Real pi: full Provider registration — the host's own dispatch calls
 		// provider.api.streamSimple directly and resolves auth via
 		// provider.auth.apiKey.resolve on each request.

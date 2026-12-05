@@ -1,6 +1,7 @@
 import * as os from "node:os";
 import * as path from "node:path";
-import { baseForms, fold } from "./paths.ts";
+import { baseForms, fold, isWithin } from "./paths.ts";
+import { isRecord } from "./untyped.ts";
 
 // ============================================================================
 // Floor overrides: the user's per-rule changes to the built-in floor (ADR-0013)
@@ -32,7 +33,7 @@ export function parseFloorOverrides(raw: unknown): { overrides: FloorOverrides; 
 	const overrides = new Map<string, FloorOverride>();
 	const warnings: string[] = [];
 	if (raw === undefined) return { overrides, warnings };
-	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+	if (!isRecord(raw)) {
 		return { overrides, warnings: ["floorOverrides must be an object of rule id to override — ignored"] };
 	}
 	for (const [id, value] of Object.entries(raw)) {
@@ -46,12 +47,11 @@ export function parseFloorOverrides(raw: unknown): { overrides: FloorOverrides; 
 /** Returns the override an entry declares, or why it is ignored. */
 function parseEntry(value: unknown): FloorOverride | string {
 	if (value === "off" || value === "ask") return { action: value, scope: null };
-	if (typeof value !== "object" || value === null || Array.isArray(value)) return 'expected "off", "ask" or { action, paths }';
-	const entry = value as Record<string, unknown>; // a non-array object, read by key
+	if (!isRecord(value)) return 'expected "off", "ask" or { action, paths }';
 	// A misspelled `paths` would otherwise read as no scope, widening the entry to everywhere.
-	const unknownKey = Object.keys(entry).find((k) => k !== "action" && k !== "paths");
+	const unknownKey = Object.keys(value).find((k) => k !== "action" && k !== "paths");
 	if (unknownKey !== undefined) return `unknown key ${unknownKey} (expected action and paths)`;
-	const { action, paths } = entry;
+	const { action, paths } = value;
 	if (action !== "off" && action !== "ask") return 'action must be "off" or "ask"';
 	if (paths === undefined) return { action, scope: null };
 	if (!Array.isArray(paths) || paths.length === 0 || !paths.every((p) => typeof p === "string" && p.length > 0)) {
@@ -72,9 +72,7 @@ function parseEntry(value: unknown): FloorOverride | string {
 
 /** True when a scope path is the home directory or one of its ancestors. */
 function coversHome(abs: string): boolean {
-	const home = fold(path.resolve(os.homedir()));
-	const base = fold(abs);
-	return home === base || home.startsWith(base.endsWith(path.sep) ? base : base + path.sep);
+	return isWithin(path.resolve(os.homedir()), abs);
 }
 
 /** Returns the override that applies to rule `id` for a call graded in `forms`: one without a scope, or

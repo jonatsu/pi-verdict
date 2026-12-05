@@ -1,9 +1,10 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { isOmpHost } from "../jev-adapter.ts";
 import { agentDirPath, escapeRegExp } from "./agent-dir.ts";
 import { type FloorOverrides, NO_OVERRIDES, overrideFor } from "./floor-overrides.ts";
-import { baseForms, fold, kernelWalk, rebuiltForms } from "./paths.ts";
+import { baseForms, isWithin, kernelWalk, rebuiltForms } from "./paths.ts";
 import { BASH_FLOOR_RULE_IDS, LiftedRules, type RuleResult } from "./shell.ts";
 
 // ============================================================================
@@ -20,23 +21,8 @@ export function expandHome(p: string): string {
 	return p.startsWith("~") ? path.join(os.homedir(), p.slice(1)) : p;
 }
 
-/** The user's home in rule form — lexical and, when it resolves, realpath — regex-escaped. The
- *  XDG credential homes sit at exactly `<home>/.config/<name>`, so anchoring there keeps a repository
- *  path that merely contains `.config/age` (or `foo.config/age`) out of S0. The sibling dot entries
- *  (`.ssh`, `.aws`, `.gnupg`, `.config/gh`) stay segment-anywhere by the established S0 discipline. */
-const HOME_RULE_ROOTS: string[] = (() => {
-	const lexical = toRuleForm(path.resolve(os.homedir()));
-	const roots = [lexical];
-	try {
-		const real = toRuleForm(fs.realpathSync(lexical));
-		if (real !== lexical) roots.push(real);
-	} catch {
-		/* home unresolvable → lexical root only */
-	}
-	return roots.map(escapeRegExp);
-})();
-/** Rule forms of an XDG config root — lexical and, when it resolves, realpath — regex-escaped. */
-const xdgRootForms = (raw: string): string[] => {
+/** Rule forms of a root directory — lexical and, when it resolves, realpath — regex-escaped. */
+const rootRuleForms = (raw: string): string[] => {
 	const lexical = toRuleForm(raw);
 	const roots = [lexical];
 	try {
@@ -47,6 +33,11 @@ const xdgRootForms = (raw: string): string[] => {
 	}
 	return roots.map(escapeRegExp);
 };
+
+/** The user's home in rule form. The XDG credential homes sit at exactly `<home>/.config/<name>`, so anchoring
+ *  there keeps a repository path that merely contains `.config/age` (or `foo.config/age`) out of S0. The sibling
+ *  dot entries (`.ssh`, `.aws`, `.gnupg`, `.config/gh`) stay segment-anywhere by the established S0 discipline. */
+const HOME_RULE_ROOTS: string[] = rootRuleForms(path.resolve(os.homedir()));
 
 /** The XDG config root: `XDG_CONFIG_HOME` REPLACES `~/.config` — it
  *  does not nest under it — so `$XDG_CONFIG_HOME/gnupg` (etc.) is the same credential home at a
@@ -77,7 +68,7 @@ const XDG_CREDENTIAL_HOMES: readonly string[] = [...CONFIG_CREDENTIAL_HOMES, "gh
 const buildAnchoredS0 = (roots: readonly string[]): S0Entry[] => {
 	const names = (list: readonly string[]) => list.map(escapeRegExp).join("|");
 	const home = HOME_RULE_ROOTS.map((r) => `${r}/\\.config/`).join("|");
-	const xdg = roots.flatMap(xdgRootForms).map((r) => `${r}/`);
+	const xdg = roots.flatMap(rootRuleForms).map((r) => `${r}/`);
 	const xdgBranch = xdg.length > 0 ? `|(?:${xdg.join("|")})(?:${names(XDG_CREDENTIAL_HOMES)})` : "";
 	return [{ id: "config-homes", rule: new RegExp(`^(?:(?:${home})(?:${names(CONFIG_CREDENTIAL_HOMES)})${xdgBranch})(/|$)`, "i") }];
 };
@@ -92,7 +83,7 @@ function agentDbS0(): S0Entry[] {
 	if (agentDbRule?.dir !== dir) {
 		agentDbRule = {
 			dir,
-			re: new RegExp(`^(?:${xdgRootForms(path.resolve(dir)).join("|")})/agent\\.db(?:-wal|-shm|-journal)?(?::|\\?|$)`, "i"),
+			re: new RegExp(`^(?:${rootRuleForms(path.resolve(dir)).join("|")})/agent\\.db(?:-wal|-shm|-journal)?(?::|\\?|$)`, "i"),
 		};
 	}
 	return [{ id: "agent-db", rule: agentDbRule.re }];
@@ -319,9 +310,9 @@ const S3_GIT_META = [/(^|\/)\.git\/(hooks|config|modules)(\/|$)/i, /(^|\/)\.gitm
  *  text as a relative path. */
 export type HostKind = "omp" | "pi";
 
-/** Returns `omp` for an extension API that carries omp's `logger` and `typebox`, else `pi`. */
+/** Returns `omp` for an extension API that `isOmpHost` recognizes, else `pi`. */
 export function hostKindOf(pi: object): HostKind {
-	return "logger" in pi && "typebox" in pi ? "omp" : "pi";
+	return isOmpHost(pi) ? "omp" : "pi";
 }
 
 const DEVICE_URL = /^xd:\/\//i;
@@ -525,12 +516,8 @@ const PROC_ENVIRON_ANCESTOR = /^\/proc(?:\/(?:\d+|self|thread-self)(?:\/task(?:\
 export function s0DirectoryBeneath(target: string, cwd: string): boolean {
 	const abs = path.resolve(cwd, expandHome(target));
 	if (baseForms(abs).some((t) => PROC_ENVIRON_ANCESTOR.test(toRuleForm(t)))) return true;
-	const dirs = credentialDirectories().flatMap((d) => baseForms(d).map(fold));
-	return baseForms(abs).some((t) => {
-		const folded = fold(t);
-		const prefix = folded.endsWith(path.sep) ? folded : folded + path.sep;
-		return dirs.some((d) => d === folded || d.startsWith(prefix));
-	});
+	const dirs = credentialDirectories().flatMap((d) => baseForms(d));
+	return baseForms(abs).some((t) => dirs.some((d) => isWithin(d, t)));
 }
 
 /** Read-side analog of classifyWrites: the worst outcome wins (deny beats gray

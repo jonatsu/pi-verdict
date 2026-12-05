@@ -1,9 +1,9 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { escapeRegExp } from "./agent-dir.ts";
 import { classifyPath, hitsS0AsWrite, s0DirectoryBeneath } from "./floor.ts";
 import { gitStaysInProject } from "./git-reach.ts";
+import { globMatches, globTokens } from "./glob-match.ts";
 import type { ShellState } from "./shell-state.ts";
 import { ASSIGNMENT, MIN_LONG_PREFIX, shellWords, wordBasename } from "./shell-words.ts";
 
@@ -216,42 +216,14 @@ export function expandOperand(word: string, commandCwd: string, globInAnyDirecto
  * what any of them can match.
  */
 function cwdGlobMatches(pattern: string, commandCwd: string): string[] | null {
-	const re = globRegExp(pattern);
-	if (re === null) return null;
+	const tokens = globTokens(pattern, "superset");
+	if (tokens === null) return null;
 	let names: string[];
 	try {
 		names = fs.readdirSync(commandCwd);
 	} catch {
 		return null;
 	}
-	const matches = names.filter((name) => re.test(name));
+	const matches = names.filter((name) => globMatches(tokens, name));
 	return matches.length === 0 ? null : matches;
-}
-
-/** Returns a glob pattern as an anchored regex: `*`, `?` and a bracket expression (`[abc]`, `[a-z]`,
- *  `[!x]`, `[^x]`). Null for an unterminated bracket or a character class such as `[[:alpha:]]`. */
-function globRegExp(pattern: string): RegExp | null {
-	let source = "";
-	for (let i = 0; i < pattern.length; i++) {
-		const c = pattern[i];
-		if (c === "*") source += ".*";
-		else if (c === "?") source += ".";
-		else if (c !== "[") source += escapeRegExp(c);
-		else {
-			const negated = pattern[i + 1] === "!" || pattern[i + 1] === "^";
-			const start = i + (negated ? 2 : 1);
-			// A `]` right after the opening bracket is a member, not the end.
-			const close = pattern.indexOf("]", start + 1);
-			if (close === -1) return null;
-			const members = pattern.slice(start, close);
-			if (/\[[:=.]/.test(members)) return null;
-			source += `[${negated ? "^" : ""}${members.replace(/[\\\]^[]/g, "\\$&")}]`;
-			i = close;
-		}
-	}
-	try {
-		return new RegExp(`^${source}$`, "is");
-	} catch {
-		return null;
-	}
 }

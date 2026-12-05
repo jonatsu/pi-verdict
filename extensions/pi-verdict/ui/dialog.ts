@@ -3,6 +3,7 @@ import type { JevReason } from "../../jev-adapter.ts";
 import { EXPLAIN_GATE_ROLE, type ExplainGateResult } from "../explain.ts";
 import { serializeDialog } from "../root-ui.ts";
 import type { UiContext } from "../subagent.ts";
+import { errorMessage } from "../untyped.ts";
 
 // ============================================================================
 // Approve dialog
@@ -207,7 +208,7 @@ export async function confirmAsk(
 				if (r.ok) explanation = r.text;
 				else ui.notify(`🛡️ ${EXPLAIN_GATE_ROLE} failed: ${r.error}`, "warning");
 			} catch (err) {
-				ui.notify(`🛡️ ${EXPLAIN_GATE_ROLE} failed: ${err instanceof Error ? err.message : String(err)}`, "warning");
+				ui.notify(`🛡️ ${EXPLAIN_GATE_ROLE} failed: ${errorMessage(err)}`, "warning");
 			} finally {
 				ui.setStatus("explain-gate", undefined);
 			}

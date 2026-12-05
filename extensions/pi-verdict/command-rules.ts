@@ -5,6 +5,7 @@ import { escapeRegExp } from "./agent-dir.ts";
 import { isWithin } from "./paths.ts";
 import { BASH_MAX_MATCH_LEN, inOrder, joinContinuations, type Tripwire, tripwireHit } from "./shell.ts";
 import { anyCommandIn, gitSubcommandIndex, mayExpand, wordBasename } from "./shell-words.ts";
+import { errorMessage, isRecord } from "./untyped.ts";
 
 // ============================================================================
 // Command rules: the user's cc-safety-net-shaped rules over command words (ADR-0013)
@@ -141,10 +142,6 @@ function tokenList(value: unknown, field: string, budget: ArgBudget): string[] |
 	return value as string[]; // every element was checked to be a string above
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** One rulebook fixture: a command and whether the book blocks it, and by which rule. */
 export interface RulebookFixture {
 	readonly command: string;
@@ -168,7 +165,7 @@ export function parseRulebook(text: string, prefix: RuleSource["prefix"], budget
 	try {
 		raw = JSON.parse(text);
 	} catch (err) {
-		return { book: null, rules: [], tests: [], errors: [`rulebook parse failed: ${err instanceof Error ? err.message : String(err)}`] };
+		return { book: null, rules: [], tests: [], errors: [`rulebook parse failed: ${errorMessage(err)}`] };
 	}
 	if (!isRecord(raw)) return { book: null, rules: [], tests: [], errors: ["rulebook must be an object"] };
 	const { name, rulebook_version: version } = raw;
@@ -242,7 +239,7 @@ export function readRuleFile(file: unknown, agentDir: string): { text: string } 
 	try {
 		return { text: fs.readFileSync(real, "utf8") };
 	} catch (err) {
-		return { error: `commandRuleFiles: ${file} cannot be read (${err instanceof Error ? err.message : String(err)}) — skipped` };
+		return { error: `commandRuleFiles: ${file} cannot be read (${errorMessage(err)}) — skipped` };
 	}
 }
 

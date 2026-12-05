@@ -337,4 +337,12 @@ describe("allow operand grading (ADR-0008 amendment)", () => {
 			expect(allowOperandsAdmit("cat f1.txt", operandContext(dir))).toBe(true);
 		});
 	});
+	test("a glob with many stars is matched without backtracking", async () => {
+		await withTempDir("pv-glob-", (dir) => {
+			fs.writeFileSync(path.join(dir, "a".repeat(60)), "");
+			const started = performance.now();
+			expect(allowOperandsAdmit(`cat ${"*a".repeat(12)}*b`, operandContext(dir))).toBe(false);
+			expect(performance.now() - started).toBeLessThan(500);
+		});
+	});
 });

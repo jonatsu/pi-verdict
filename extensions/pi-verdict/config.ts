@@ -4,6 +4,7 @@ import { findProjectConfig, userConfigPath } from "./agent-dir.ts";
 import { type CommandRuleSet, loadCommandRules, NO_COMMAND_RULES } from "./command-rules.ts";
 import { type FloorOverrides, NO_OVERRIDES, parseFloorOverrides } from "./floor-overrides.ts";
 import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "./trust.ts";
+import { errorMessage, isRecord } from "./untyped.ts";
 
 // ============================================================================
 // User configuration: the `UserRules` schema, the config key table, the starter template, and `loadUserRules`
@@ -271,15 +272,13 @@ class LoadReport {
 	}
 }
 
-const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
 type JsonFile = { ok: true; value: unknown } | { ok: false; message: string };
 
 function readJsonFile(file: string): JsonFile {
 	try {
 		return { ok: true, value: JSON.parse(fs.readFileSync(file, "utf8")) };
 	} catch (err) {
-		return { ok: false, message: errorText(err) };
+		return { ok: false, message: errorMessage(err) };
 	}
 }
 
@@ -404,12 +403,11 @@ function readProjectConfig(projectFile: string, report: LoadReport): Record<stri
 		return undefined;
 	}
 	const value = parsed.value;
-	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+	if (!isRecord(value)) {
 		report.dropProtection(`project config ${projectFile}: top level must be a JSON object — project overrides not loaded`);
 		return undefined;
 	}
-	// Safe: a non-null, non-array object from JSON.parse is a plain JSON object.
-	return value as Record<string, unknown>;
+	return value;
 }
 
 /** Merges the project's keys over the user's through `PROJECT_OVERRIDE_DIRECTION`, so a key the table lacks is
@@ -622,7 +620,7 @@ export function loadUserRules(agentDir: string, cwd: string | null = null, sessi
 		return { rules, skipped: report.skipped, shortcutWarning, project: overlay.project, degraded: report.degraded };
 	} catch (err) {
 		// An unexpected failure must not vanish: empty rules with the floor on, surfaced through the same channel.
-		return failedLoad(`config load failed: ${errorText(err)} — user rules not loaded`);
+		return failedLoad(`config load failed: ${errorMessage(err)} — user rules not loaded`);
 	}
 }
 

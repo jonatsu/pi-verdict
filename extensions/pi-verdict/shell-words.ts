@@ -713,7 +713,8 @@ export interface CommandMatcher {
 	readonly mentions: (word: string) => boolean;
 }
 
-const SHELL_RECURSION_DEPTH = 3;
+/** How many levels of nested `sh -c` scripts the gate analyzes. */
+export const SHELL_RECURSION_DEPTH = 3;
 
 /**
  * Whether the shell may run the matcher's dangerous command anywhere in `text`: a simple command runs

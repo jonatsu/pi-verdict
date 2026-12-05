@@ -4,6 +4,7 @@ import { expandHome, toRuleForm } from "./floor.ts";
 import { hostPathForms, isHostInternalUrl } from "./host-paths.ts";
 import { parseHashlineTargets, unwrapHashlineHeaderPath } from "./patch-targets.ts";
 import { kernelPath } from "./paths.ts";
+import { isRecord } from "./untyped.ts";
 
 // ============================================================================
 // Tool-access adapter (ADR-0009): one host-agnostic model of what a tool call
@@ -84,8 +85,8 @@ function readPatchRenameTargets(input: Record<string, unknown>): string[] {
 	if (!Array.isArray(input.edits)) return [];
 	const out: string[] = [];
 	for (const e of input.edits) {
-		if (e && typeof e === "object" && !Array.isArray(e)) {
-			const rename = (e as Record<string, unknown>).rename;
+		if (isRecord(e)) {
+			const rename = e.rename;
 			if (typeof rename === "string" && rename) out.push(rename);
 		}
 	}

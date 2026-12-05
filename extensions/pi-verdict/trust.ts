@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { agentDirPath, samePath } from "./agent-dir.ts";
 import { baseForms } from "./paths.ts";
+import { errorMessage, isRecord } from "./untyped.ts";
 
 // ---- project trust (gate-owned; the host's own trust notion is not usable: omp always reports trusted) ----
 
@@ -54,14 +55,14 @@ export function readTrustStore(agentDir: string = agentDirPath()): TrustStore {
 			trusted: [],
 			untrusted: [],
 			hashes: {},
-			error: `trust file unreadable: ${err instanceof Error ? err.message : String(err)} (${p})`,
+			error: `trust file unreadable: ${errorMessage(err)} (${p})`,
 		};
 	}
-	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+	if (!isRecord(raw)) {
 		return { trusted: [], untrusted: [], hashes: {}, error: `trust file unreadable: top level must be a JSON object (${p})` };
 	}
 	let error: string | null = null;
-	const obj = raw as Record<string, unknown>; // narrowed above to a non-null, non-array object
+	const obj = raw;
 	const list = (key: "trusted" | "untrusted"): string[] => {
 		const v = obj[key];
 		if (v === undefined) return [];
@@ -73,8 +74,8 @@ export function readTrustStore(agentDir: string = agentDirPath()): TrustStore {
 	};
 	const hashes: Record<string, string> = {};
 	const rawHashes = obj.hashes;
-	if (rawHashes && typeof rawHashes === "object" && !Array.isArray(rawHashes)) {
-		for (const [k, v] of Object.entries(rawHashes as Record<string, unknown>)) {
+	if (isRecord(rawHashes)) {
+		for (const [k, v] of Object.entries(rawHashes)) {
 			if (typeof v === "string" && v) hashes[path.resolve(k)] = v;
 		}
 	}
@@ -121,7 +122,7 @@ export function recordTrust(
 		fs.mkdirSync(path.dirname(p), { recursive: true });
 		fs.writeFileSync(p, JSON.stringify({ trusted, untrusted, hashes }, null, 2) + "\n");
 	} catch (err) {
-		return `could not write ${p}: ${err instanceof Error ? err.message : String(err)}`;
+		return `could not write ${p}: ${errorMessage(err)}`;
 	}
 	return null;
 }

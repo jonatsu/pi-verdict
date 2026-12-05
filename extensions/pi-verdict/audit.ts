@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { errorMessage } from "./untyped.ts";
 
 // ============================================================================
 // Gray-zone verdict audit (#54): opt-in JSONL decision records, observe-only
@@ -102,7 +103,7 @@ export class AuditLog {
 		} catch (err) {
 			if (!this.warned) {
 				this.warned = true;
-				this.warning = `audit log write failed (${err instanceof Error ? err.message : String(err)}) — verdict records are NOT being persisted to ${this.dir}; adjudication is unaffected`;
+				this.warning = `audit log write failed (${errorMessage(err)}) — verdict records are NOT being persisted to ${this.dir}; adjudication is unaffected`;
 			}
 		}
 	}

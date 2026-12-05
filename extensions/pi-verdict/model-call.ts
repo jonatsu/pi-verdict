@@ -1,5 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { CompletionFn } from "./completion.ts";
+import { errorMessage } from "./untyped.ts";
 
 // ============================================================================
 // Model call: one request to a model, with the gate's sampling and thinking options
@@ -106,7 +107,7 @@ export async function callModelOnce(
 				timedOut: timeout.aborted,
 			};
 		} catch (err) {
-			return { ok: false, error: err instanceof Error ? err.message : String(err), timedOut: timeout.aborted };
+			return { ok: false, error: errorMessage(err), timedOut: timeout.aborted };
 		}
 	};
 	const withTemperature = usesTemperature(model);

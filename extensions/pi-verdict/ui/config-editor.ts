@@ -7,6 +7,7 @@ import { EMPTY_RULES, USER_CONFIG_TEMPLATE } from "../config.ts";
 import type { GateRuntime } from "../runtime.ts";
 import { reloadRules } from "../session-start.ts";
 import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "../trust.ts";
+import { errorMessage, isRecord } from "../untyped.ts";
 
 // ============================================================================
 // Config editor helpers (/verdict)
@@ -47,12 +48,12 @@ function readConfigObject(file: string, kind: "user" | "local"): { raw: Record<s
 	try {
 		parsed = JSON.parse(fs.readFileSync(file, "utf8"));
 	} catch (e) {
-		return { error: `${file} is not valid JSON (${e instanceof Error ? e.message : String(e)}) — fix it by hand` };
+		return { error: `${file} is not valid JSON (${errorMessage(e)}) — fix it by hand` };
 	}
-	if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+	if (!isRecord(parsed)) {
 		return { error: `${file}: top level must be a JSON object — fix it by hand` };
 	}
-	return { raw: parsed as Record<string, unknown> };
+	return { raw: parsed };
 }
 
 /** Write the config object back as pretty JSON; null on success, the error message otherwise */
@@ -62,7 +63,7 @@ function writeConfigObject(file: string, raw: Record<string, unknown>): string |
 		fs.writeFileSync(file, JSON.stringify(raw, null, 2) + "\n");
 		return null;
 	} catch (e) {
-		return e instanceof Error ? e.message : String(e);
+		return errorMessage(e);
 	}
 }
 
@@ -76,7 +77,7 @@ function normalizeEntry(key: EditableListKey, input: string): { value: string } 
 		try {
 			new RegExp(text);
 		} catch (e) {
-			return { error: `invalid regex: ${e instanceof Error ? e.message : String(e)}` };
+			return { error: `invalid regex: ${errorMessage(e)}` };
 		}
 		return { value: text };
 	}

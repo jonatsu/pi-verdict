@@ -18,6 +18,7 @@ import {
 	parseRulebook,
 	readRuleFile,
 } from "../extensions/pi-verdict/command-rules.ts";
+import { errorMessage } from "../extensions/pi-verdict/untyped.ts";
 
 /** Returns a failure line for each fixture the rulebook's own rules decide otherwise. A blocked fixture
  *  needs a rule to match, and when it names one, that rule must match first, as cc-safety-net reads it; an
@@ -55,7 +56,7 @@ function namedSource(file: string): Source {
 			try {
 				return { text: fs.readFileSync(file, "utf8") };
 			} catch (err) {
-				return { error: `${file} cannot be read (${err instanceof Error ? err.message : String(err)})` };
+				return { error: `${file} cannot be read (${errorMessage(err)})` };
 			}
 		},
 	};
