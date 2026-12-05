@@ -24,14 +24,14 @@ the code-loading ask at once. The floor also blocks more than it must, and in pl
 
 The user runs cc-safety-net 2.7.1 beside pi-verdict and finds its setup works well. Its custom rules are declarative
 rulebooks matched on command words, its built-in rules can be switched one by one, and its secret rules take
-path-scoped exemptions. A deployment that keeps about 50 such rules in rulebooks has to re-express most of them in
+path-scoped exemptions. A policy that keeps many such rules in rulebooks has to re-express most of them in
 pi-verdict as `deny` regexes, which match quoted text and cannot express "allowed with `systemctl --user`".
 `research/2026-11-02-cc-safety-net-rules.md` holds the inventory and the comparison.
 
-On 2026-11-02 the user decided that a command rule may deny or ask, that one built-in rule may be switched off or
+On 2026-11-02 I decided that a command rule may deny or ask, that one built-in rule may be switched off or
 softened, that secret signatures grow and gain exemptions, and that recursive deletes are graded by target. A first
 draft of this record was reviewed independently; this text incorporates
-that review's findings and the user's answers to the draft's three open questions.
+that review's findings and my answers to the draft's three open questions.
 
 ## Decision
 
@@ -79,7 +79,7 @@ A new user key, `commandRules`, holds rules in cc-safety-net's rulebook rule sha
   for every rule-layer ask.
 - **Rule files.** `commandRuleFiles` names cc-safety-net `rulebook.json` files inside one directory,
   `<agentDir>/config/pi-verdict-rules/`; a path elsewhere is skipped and named. A deployment copies its rulebooks
-  there (the user's choice; pi-verdict does not share cc-safety-net's own files). Self-protection denies agent
+  there (my choice; pi-verdict does not share cc-safety-net's own files). Self-protection denies agent
   writes to that directory by prefix in file tools and by the `pi-verdict-rules` name in shell commands. Files load with
   the config at session start and on a `/verdict` reload. Only a rulebook's `rules` are read; cc-safety-net's `rule.json`
   overrides are not honoured, which only keeps pi-verdict stricter. A rulebook's `tests` fixtures run in a verification
@@ -149,7 +149,7 @@ A new user-only key, `floorOverrides`, changes one built-in rule by its id:
   over an existing key file, every read, and every write to a credential home or a configuration signature (`.env*`,
   `.envrc`, `.netrc`, `.npmrc`, `.pypirc`, `credentials`, `.vault-token`) stay denied: those files can name a program
   the host or a tool runs. A PEM private-key block is redacted from the write's content excerpt before any model payload.
-- **No vendor skip.** The signatures apply inside `node_modules` and vendor directories as well (the user's choice): a
+- **No vendor skip.** The signatures apply inside `node_modules` and vendor directories as well (my choice): a
   name-based skip would be a place where key files read freely.
 - **Shell commands.** Unchanged: a shell command naming a signature file reaches the classifier or the user's
   `denyPaths`, and the user `allow` path refuses it through operand grading (ADR-0008).
@@ -273,7 +273,7 @@ Residuals (ADR-0009):
 
 ## Consequences
 
-The user's cc-safety-net rulebooks load into pi-verdict nearly unchanged, and a deployment can replace its `deny`
+Existing cc-safety-net rulebooks load into pi-verdict nearly unchanged, and a deployment can replace its `deny`
 regexes with rulebook copies once `rules-verify` passes their fixtures. A command rule can ask, which no user
 rule could before. A single floor rule can be lifted for one project's paths instead of the whole floor. Fewer needless
 denies remain: `.env.example`, public keys, newly created key files and in-project recursive deletes reach the
@@ -284,7 +284,7 @@ evaluation of the path tiers, and a words rule for `rm`. Command rules add one t
 command. An override is a new way to widen the gate, so it is user-only, scoped by every form of a path, shown in the
 footer, and barred from the catastrophic rules. The replay can count today's `rm-recursive` and `user-deny` denies but
 cannot replay them, because compact records carry no input; the migration relies on the rulebook fixtures and
-the deployment's own gate check instead.
+a deployment's own gate check instead.
 
 Every change is pinned by probe cases, listed per slice under "Delivery".
 
@@ -295,7 +295,7 @@ Every change is pinned by probe cases, listed per slice under "Delivery".
   should too.
 - **Running fixtures at load.** Rejected: pi-verdict's matcher over-approximates, so an `allowed` fixture can fail while
   every rule loads, and under ADR-0010 that would withhold every model allow for the session.
-- **Reading cc-safety-net's own rule files in place.** Rejected by the user: a deployed copy in a protected directory
+- **Reading cc-safety-net's own rule files in place.** Rejected: a deployed copy in a protected directory
   decouples the two tools.
 - **cc-safety-net's safety levels.** Rejected for now: the classifier already judges what `strict` and `paranoid` would
   block statically, and `autoDeny: false` covers the softer direction.

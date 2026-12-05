@@ -13,8 +13,8 @@ The literature's answer to exactly this tradeoff is the LLM cascade (FrugalGPT, 
 
 ## Decision
 
-> **Amendment (2026-09-21, #67) — autonomy-floor semantics.** The sections below are the
-> original 0.10.0 design. #67 reworked the gate from "when to consult a second opinion"
+> **Amendment (2026-09-21, [jesset/pi-verdict#67](https://github.com/jesset/pi-verdict/issues/67)) — autonomy-floor semantics.** The sections below are the
+> original 0.10.0 design. [jesset/pi-verdict#67](https://github.com/jesset/pi-verdict/issues/67) reworked the gate from "when to consult a second opinion"
 > into "who holds adjudication authority": `classifierFallbackConfidence` is renamed
 > **`classifierMinConfidence`** (`number | null`, default null = off; the old key warns as
 > renamed and is ignored — clean break in 0.11.0, no alias) and now means an **autonomy
@@ -55,12 +55,12 @@ The literature's answer to exactly this tradeoff is the LLM cascade (FrugalGPT, 
 4. **Enforce is a safety ratchet**: `effective = stricter(first, fallback)` with allow < ask < deny — the fallback may only escalate strictness, never relax. An escalation annotates the reason (`… (second-opinion classifier escalated allow to deny)`). The fallback receives the full `CLASSIFIER_SYSTEM + DENY_PATHS_HINT` prompt — unlike jev, it sees the denyPaths existence hint (with an LLM first layer, both layers see it).
 5. **Failure semantics (grill decision, user override)**: once the user configures a second layer, its silent failure must not quietly degrade the gate to single-layer. In enforce, a failed fallback call (timeout/credential/parse — 15s per attempt) or an unresolvable model **denies the triggered call** through the existing fail-closed lane, and the failure row carries `fallback.effective: "deny"` like every other enforce row; untriggered calls never consult the fallback and stay single-layer. In shadow a failure is recorded (`fallback.error`, errored counter) and changes nothing.
 6. **No ratchet exception for first-layer absence**: a no-model fail-closed (first layer never ran) triggers the cascade as well, but the ratchet means the resulting deny can never be relaxed by the fallback — the trigger is observability-only in enforce. An exception would hand adjudication to the second layer whenever the first layer is made to fail, including adversarially.
-7. **Audit keeps first-layer semantics at the top level** (grill decision — shadow/enforce corpus comparability, old analysis scripts keep working): the enforced outcome lives in `fallback.effective` (enforce rows only, failure rows included). Evaluators must read enforce rows through the sub-object. Composes with #62: escalated interactive asks carry the sub-object into the deferred record and attach `userAnswer` at finalize.
+7. **Audit keeps first-layer semantics at the top level** (grill decision — shadow/enforce corpus comparability, old analysis scripts keep working): the enforced outcome lives in `fallback.effective` (enforce rows only, failure rows included). Evaluators must read enforce rows through the sub-object. Composes with [jesset/pi-verdict#62](https://github.com/jesset/pi-verdict/issues/62): escalated interactive asks carry the sub-object into the deferred record and attach `userAnswer` at finalize.
 
 ## Known limitations
 
 - A cascade raises *resolution*; it is not an injection defense — both layers read the same transcript, and jev "does not treat state as hostile". The rule floor remains the deterministic backbone (the self-protection layer this line originally also named was removed in full, see ADR-0001's final revision).
-- Shadow data is only evaluable with the #62 ground-truth fields; without `userAnswer`, agreement rates say nothing about correctness.
+- Shadow data is only evaluable with the [jesset/pi-verdict#62](https://github.com/jesset/pi-verdict/issues/62) ground-truth fields; without `userAnswer`, agreement rates say nothing about correctness.
 - Enforce rows must be read via `fallback.effective` (the top-level verdict is the first layer's) — a documented trap for analysis scripts. On non-interactive records, an `effective` of `ask` was applied as its deny degradation (the usual ask-degradation rule); the top-level `degraded` flag reflects the first layer only.
 - Sequential latency: a triggered call may spend the first layer's budget plus up to 15s of fallback budget *per attempt* (the two-tier retry mirrors the first layer's per-attempt 25s, so worst case ≈30s). **Amended 2026-10-05 (item 7)**: the whole gray-zone decision now runs under one 27s adjudication deadline (`ADJUDICATION_BUDGET_MS`, below omp's default 30s `toolCallTimeoutMs`), each attempt capped at `min(its cap, deadline − now − reserve)`, and a timed-out attempt is no longer retried — so the ≈30s figure above no longer holds: the worst case is the budget, and a slow first layer cascades instead of dying at the host bound (`docs/configuration.md`).
 - Judge reliability limits apply to the second layer too (self-preference, inconsistency); the ratchet bounds the damage to over-strictness, never over-permissiveness.
@@ -83,19 +83,19 @@ Recorded as a minimum bar plus a human decision, never an automatic threshold: a
 - The config surface grows by three keys (template + `_hint` updated); users who configure nothing see byte-identical behavior (pinned by tests: one model call per trigger flavor, non-jev reasons never confidence-trigger).
 - `pi-verdict/adjudicate.ts` imports `parseJevConfidence` from the jev adapter (top-level side-effect-free — the import cannot register providers or touch the network; coupling noted in the PR).
 - The audit schema gains an optional `fallback` sub-object; consumers ignoring unknown fields are unaffected, and `fallback.effective` is the only place the enforced verdict lives.
-- The corpus question "is the first layer reliable?" becomes measurable once #62 ground truth accumulates; revisit shape (b) (judge everything) only if shadow data shows confidently-wrong first-layer allows are common.
+- The corpus question "is the first layer reliable?" becomes measurable once [jesset/pi-verdict#62](https://github.com/jesset/pi-verdict/issues/62) ground truth accumulates; revisit shape (b) (judge everything) only if shadow data shows confidently-wrong first-layer allows are common.
 
-## Amendment (2026-10-04, this fork; upstream `8bcd08a`, `0d87e99`, `1c06365`)
+## Amendment (2026-10-04): changes taken from jesset/pi-verdict (`8bcd08a`, `0d87e99`, `1c06365`)
 
 - **Default mode is `enforce`, not `shadow`** (upstream `8bcd08a`): a configured
   `classifierFallbackModel` with no explicit mode adjudicates cascaded calls. A user who
   configured a fallback before this change sees behavior change, so the fork's policy pins
   the mode explicitly.
-- **The carve-out covers a demoted `ask` as well as a demoted `deny`** (upstream #71): the
+- **The carve-out covers a demoted `ask` as well as a demoted `deny`** ([jesset/pi-verdict#71](https://github.com/jesset/pi-verdict/issues/71)): the
   one case the second layer may not decide alone is a demoted first-layer verdict the
   fallback would *allow* — for a demoted deny (unsafe to relax) and now for a demoted ask
   (the first layer requested a human). Every other combination applies as the fallback rules.
-- **Fail-closed rescue audit semantics** (upstream #71/#77): under `enforce`, a fail-closed
+- **Fail-closed rescue audit semantics** ([jesset/pi-verdict#71](https://github.com/jesset/pi-verdict/issues/71), [jesset/pi-verdict#77](https://github.com/jesset/pi-verdict/issues/77)): under `enforce`, a fail-closed
   row whose rescue applied carries the applied ruling at the top-level verdict (source stays
   `fail-closed`); a shadow rescue keeps `deny`. The `degraded` flag now marks only genuine
   ask-degradation products on the early fail-closed path, not every headless outcome.

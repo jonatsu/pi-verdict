@@ -11,9 +11,8 @@ The pinned ref is the commit carrying this file; the diff range for review is
 ## V1 — the fork is what omp loaded
 
 - `omp plugin list` at review time showed **both** `@jonatsu/pi-verdict@0.16.0-fork.1` and a
-  resurrected `pi-verdict@0.12.1`. The downstream deployment's deploy step re-created the legacy
-  dependency and payload on every run. Removing those steps was the deployment's cutover work,
-  not the fork's; the fork's own install is the git-pinned one below, and it was installed and
+  resurrected `pi-verdict@0.12.1`. A deploy step outside this repository re-created the legacy
+  dependency and payload on every run. Removing that step was work outside the fork; the fork's own install is the git-pinned one below, and it was installed and
   loaded regardless.
 - The plugin directory's `bun.lock` records the pin's commit SHA for `@jonatsu/pi-verdict` as
   `github:jonatsu/pi-verdict#<sha>` (installed by SHA pin, not a local path or a branch).
@@ -24,7 +23,7 @@ The pinned ref is the commit carrying this file; the diff range for review is
   directory also existed but predated the install and is not the gate's anchor; the gate read
   `<agentDir>/config/pi-verdict.json` under `~/.omp/agent`.
 - A manual `omp plugin uninstall pi-verdict` did not stick while that deploy step existed: the
-  next deploy re-materialised the legacy plugin. The durable fix was the deployment's cutover, so
+  next deploy re-materialised the legacy plugin. The durable fix was removing that deploy step, so
   a duplicate could appear in the meantime and came from the deploy step, not from the install.
 
 ## V2 — the Jev classifier answers

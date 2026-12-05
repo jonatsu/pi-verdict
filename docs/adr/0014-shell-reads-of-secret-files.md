@@ -17,8 +17,8 @@ ADR-0008 chose this on purpose. Its section "Why not a floor deny" says that the
 also hit commands that name a key without printing it (`ssh -i ~/.ssh/id_x host`, `ssh-keygen -f key`). User
 allows therefore grade operands only to refuse an admission, and the classifier decides.
 
-A downstream deployment's gate check showed the cost on 2026-11-10. Its policy keeps about ten hand-written deny
-regexes for these shapes, and each of the shapes above reached the classifier without them. Such regexes match raw text, so they also deny a commit message or an `echo` that names `.env`. A user without
+A gate check showed the cost on 2026-11-10: without about ten hand-written deny regexes for these shapes, each of
+the shapes above reached the classifier. Such regexes match raw text, so they also deny a commit message or an `echo` that names `.env`. A user without
 such regexes has no static protection against an agent printing a secret through the shell.
 
 ## Decision
@@ -188,10 +188,10 @@ because a `read` of such a file turns from a deny into a rule allow:
 
 - **Deny any command that names a secret.** Simple, and it is what hand-written deny regexes do. It denies
   `ssh -i`, `ssh-keygen -f`, `chmod 600 x.pem`, `ls .env` and `docker run --env-file .env`, the false denies
-  ADR-0008 named. Rejected by the user on 2026-11-10.
+  ADR-0008 named. Rejected on 2026-11-10.
 - **Ask instead of deny.** A human would confirm each such command. Headless sessions would deny anyway, and an
   interactive user would be asked for commands that are almost never legitimate. A needless ask is a defect
-  under the project's goals. Rejected by the user on 2026-11-10.
+  under the project's goals. Rejected on 2026-11-10.
 - **Pass a secret to a program without printing it** (`docker run --env-file .env`, `node --env-file=.env`,
   `dotenv run`). These are ordinary ways to run code with its secrets; the classifier decides them. Decided by
   the user on 2026-11-10.
@@ -270,7 +270,7 @@ Residuals added (ADR-0009):
   call does not move the next one; a session whose shell state voids the working directory grades by spelling.
 - A secret named in a list or an assignment and read through a variable: `for f in .env; do cat "$f"; done`,
   `F=.env; cat "$F"`.
-- A source file that holds a hard-coded secret, such as an embedded project's `credentials.h`: the user chose to
+- A source file that holds a hard-coded secret, such as an embedded project's `credentials.h`: I chose to
   treat source and documentation files named for credentials as no secret.
 - More than eight relative decoy `cd` targets before a relative real one, and more than `MAX_GRADED_OPERANDS` distinct operands
   before a symlink to a secret (past the budget, an operand is graded by its spelling).

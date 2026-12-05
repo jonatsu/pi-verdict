@@ -118,7 +118,7 @@ classifier prompt leaves the machine bound for the model provider.
 ## Amendment (2026-09-09): subtree-intersection scope for grep/find/ls
 
 Discussion #8803 (comment 18350257) traced — and local reproduction confirmed
-(#48) — a bypass of this ADR's core promise. `grep`/`find`/`ls` declare `path`
+([jesset/pi-verdict#48](https://github.com/jesset/pi-verdict/issues/48)) — a bypass of this ADR's core promise. `grep`/`find`/`ls` declare `path`
 optional in pi's schema ("default: current directory"), and an omitted path
 produced neither a user-rule target nor a denyPaths candidate: the call graded
 as a plain rule-layer allow, never reaching denyPaths or the classifier, and a
@@ -153,7 +153,7 @@ Two decisions:
    file tools in future pi versions are an existing maintenance point of the
    dispatch, not a bypass of it.
 
-## Boundary note: the verdict audit log (#54)
+## Boundary note: the verdict audit log ([jesset/pi-verdict#54](https://github.com/jesset/pi-verdict/issues/54))
 
 The zero-plaintext-out promise scopes to data *leaving the machine* or
 *flowing into agent context* (reasons, notifies, observability).
@@ -189,7 +189,7 @@ that assumed the now-removed layer's existence are stale.
 self-protection deny and reads/writes to `<agentDir>/verdicts/` are denied — the passages this amendment
 marked stale are current again, except where ADR-0005 states otherwise.
 
-## Amendment (2026-10-05): kernel-true spelling tier (path-layer review item 10, plan-review F11)
+## Amendment (2026-10-05): kernel-true spelling tier
 
 denyPaths compares base forms of **both** the lexical and the kernel-true
 spelling (`denyPathForms` gains `baseForms(kernelPath(expanded, cwd))` for
@@ -207,7 +207,7 @@ regression stays pinned). User-rule path targets take the same tier for
 matches, allow only when **every** target matches — an allow regex that
 matches only the lexical spelling must not allow the call.
 
-## Amendment (2026-10-05): transcript redaction of past tool calls (path-layer review item 6b, plan-review F10/F5)
+## Amendment (2026-10-05): transcript redaction of past tool calls
 
 Past tool calls carried protected-path plaintext into every model payload built
 from the session branch: `collectTranscriptParts` sends each prior

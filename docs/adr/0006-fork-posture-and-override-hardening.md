@@ -93,7 +93,7 @@ prompt states:
   `ignoreTools is a working alias` test, the `TOCTOU` test, and the project-override
   allowlist test.
 
-## Amendment (2026-10-04, review pass — R7)
+## Amendment (2026-10-04): project overrides narrow only
 
 Project overrides **narrow only**. The shallow merge could delete every user deny rule and
 protected path for sessions under a trusted root, and could switch off the floor; decision 5's
@@ -116,7 +116,7 @@ on a verbatim-copy default arm that could silently widen the gate: a project cou
 `gateOmpDir:false`, `notifyAllows:false`, `classifierFallbackMode:"enforce"`, `subagentGate:"off"`
 or `"auto"`, or a *smaller* `subagentAskTimeoutMs`, and the value applied unchanged. `footer` sat
 in the same arm, letting a project hide the `subagent off` warning badge via `footer:"off"` — the
-one badge that exists to expose the R7 fail-open deviation.
+one badge that exists to expose the fail-open `subagentGate: "off"` setting.
 
 - Every overridable key now carries its own narrowing merge function in one direction table; a
   key absent from the table is not overridable at all. A new key cannot be added to the merge

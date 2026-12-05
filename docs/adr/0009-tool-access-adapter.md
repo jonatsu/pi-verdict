@@ -176,7 +176,7 @@ the original plan recorded; the two versions agree on every cited fact:
   spoof against unparseable patch text, patch-mode `rename`, the observing list-split, `ast_edit`
   scope precedence) and the `tool-access adapter` test suite.
 
-## Phase 3 amendment: kind `code` grading rules (item 4)
+## Amendment: kind `code` grading rules
 
 `kind: "code"` (an `eval` cell) was declared by this ADR's type but left entirely ungraded: it
 reached `classifyByRules`' final `else` (gray, `tool not covered by built-in rules`), skipping the
@@ -238,7 +238,7 @@ non-admission, the F13 `!`/`%%bash` floor hits with a js-language negative contr
 hit (`os.system(` — pinned alongside the action-cap and layer-0 group) and by `session_start`'s
 coverage-report tests.
 
-## Phase 3 amendment: session_start coverage report and side-effecting tools warning (item 4)
+## Amendment: session_start coverage report and side-effecting tools warning
 
 Two schema-driven, one-time `session_start` diagnostics, neither of which affects adjudication:
 
