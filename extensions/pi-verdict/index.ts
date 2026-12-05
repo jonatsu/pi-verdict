@@ -18,6 +18,7 @@ export { type AdjudicateEnv, adjudicate, resolveAskWithoutHuman, type Verdict, t
 export { resolveAgentDir } from "./agent-dir.ts";
 export { AuditLog, type AuditRecord, type FallbackAudit, type RuleVerdictRecord } from "./audit.ts";
 export { budgetedTimeoutMs } from "./classifier.ts";
+export type { GateClock } from "./clock.ts";
 export { bindCompletion, type CompatLoader, type CompletionFn } from "./completion.ts";
 export { BASH_PATH_TOKENS, bashPathTokens } from "./deny-paths.ts";
 export {

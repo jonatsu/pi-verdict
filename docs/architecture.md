@@ -257,6 +257,7 @@ flowchart BT
   end
   subgraph host [host and user]
     subagent[subagent: identity, host budget, ask window]
+    clock[clock: time source of the ask window]
     rootui[root-ui: shared root UI, dialog queue]
     roles[model-roles: classifier, fallback, EXPLAIN-GATE models]
     runtime[runtime: GateRuntime]
@@ -278,8 +279,9 @@ flowchart BT
 
 Inside a group, modules also import each other in order (for example `shell` imports `shell-words`, `floor` imports `shell`, and `rules` imports
 the other rule steps). In the host group, `runtime` builds the `GateRuntime` that every later module takes: the
-session state, the master switch, the debug flag and the host seams. `present` builds on `runtime`, `model-roles`
-and the dialog, and `tool-call` builds on `present`.
+session state, the master switch, the debug flag and the host seams. Two seams are replaceable by a test: the
+handler budget reader, and the `clock` that times a subagent ask's window. `present` builds on `runtime`,
+`model-roles` and the dialog, and `tool-call` builds on `present`.
 
 `config` sits in the bottom group because `access` reads its tool-name lists from it, lists that belong with the
 tool-access adapter itself.

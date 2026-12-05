@@ -16,6 +16,7 @@ import { verifyRulebook } from "../dev-tools/rules-verify.ts";
 import { agentDirPath, OWN_FILE_PATH } from "../extensions/pi-verdict/agent-dir.ts";
 import { allowOperandsAdmit, MAX_GRADED_OPERANDS } from "../extensions/pi-verdict/allow-operands.ts";
 import { buildTranscript } from "../extensions/pi-verdict/classifier.ts";
+import type { GateClock } from "../extensions/pi-verdict/clock.ts";
 import { hitCodeLoadPath } from "../extensions/pi-verdict/code-loading.ts";
 import { newArgBudget, parseRulebook } from "../extensions/pi-verdict/command-rules.ts";
 import { computeTmpdirBases, setTmpdirBasesForTests, setXdgConfigRootsForTests } from "../extensions/pi-verdict/floor.ts";
@@ -116,12 +117,43 @@ interface Harness {
 /** Host handler budget the extension sees (omp's `extensionHandlers.toolCallTimeoutMs`); undefined keeps the real reader. */
 type HostBudgetFixture = { ms: number; configured: boolean } | null;
 
+/** A clock a test advances by hand: `now` starts at the real time, so it shares an epoch with the model deadlines
+ *  that still read the wall clock, and a `timeout` signal aborts when `advance` passes its deadline. */
+interface FakeClock extends GateClock {
+	advance(ms: number): void;
+	/** How many `timeout` signals are armed and not yet fired. */
+	pending(): number;
+}
+
+function fakeClock(): FakeClock {
+	let offset = 0;
+	const base = Date.now();
+	const now = (): number => base + offset;
+	let armed: Array<{ at: number; abort: () => void }> = [];
+	return {
+		now,
+		timeout(ms) {
+			const ctrl = new AbortController();
+			armed.push({ at: now() + ms, abort: () => ctrl.abort(new DOMException("The operation timed out.", "TimeoutError")) });
+			return ctrl.signal;
+		},
+		advance(ms) {
+			offset += ms;
+			const due = armed.filter((t) => t.at <= now());
+			armed = armed.filter((t) => t.at > now());
+			for (const t of due) t.abort();
+		},
+		pending: () => armed.length,
+	};
+}
+
 interface InstallOpts {
 	flag?: boolean;
 	debug?: boolean;
 	modelFlag?: string;
 	compatLoader?: () => Promise<{ complete: any }>;
 	hostBudget?: HostBudgetFixture;
+	clock?: GateClock;
 	/** Presents the fake host as omp (`logger` and `typebox` on the API object); the default is pi. */
 	omp?: boolean;
 }
@@ -265,6 +297,7 @@ function makeHarness(
 			{
 				...(opts?.compatLoader ? { compatLoader: opts.compatLoader } : {}),
 				...(opts?.hostBudget !== undefined || opts?.omp ? { hostHandlerBudget: async () => opts?.hostBudget ?? null } : {}),
+				...(opts?.clock ? { clock: opts.clock } : {}),
 			},
 		);
 		if (prev !== undefined) process.env.PI_AUTO_MODE_DEBUG = prev;
@@ -413,6 +446,7 @@ function session(
 		activeTools?: string[];
 		allTools?: Array<{ name: string; parameters: { properties?: Record<string, { type?: unknown }> } }>;
 		hostBudget?: HostBudgetFixture;
+		clock?: GateClock;
 		omp?: boolean;
 	} = {},
 ): Harness {
@@ -424,6 +458,7 @@ function session(
 		modelFlag: opts.modelFlag,
 		compatLoader: opts.compatLoader,
 		hostBudget: opts.hostBudget,
+		clock: opts.clock,
 		omp: opts.omp,
 	});
 	return h;
@@ -5432,8 +5467,8 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 	 *  Always shuts the root down so the module-level registry never leaks between tests. */
 	async function withBridge(
 		cfg: Parameters<typeof setConfig>[0],
-		fn: (root: Harness, sub: Harness) => Promise<void>,
-		opts: { rootHasUI?: boolean; hostBudget?: HostBudgetFixture } = {},
+		fn: (root: Harness, sub: Harness, clock: FakeClock) => Promise<void>,
+		opts: { rootHasUI?: boolean; hostBudget?: HostBudgetFixture; realClock?: boolean } = {},
 	): Promise<void> {
 		// the production default is "normal" (ADR-0006); bridge tests name it
 		// explicitly and individual tests override (an explicit `subagentGate: undefined` key
@@ -5442,12 +5477,13 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 		root.ctx.hasUI = opts.rootHasUI ?? true;
 		await root.handlers["session_start"]({}, root.ctx);
 		const sub = makeHarness();
-		sub.install({ hostBudget: opts.hostBudget });
+		const clock = fakeClock();
+		sub.install({ hostBudget: opts.hostBudget, clock: opts.realClock ? undefined : clock });
 		sub.ctx.agent = { kind: "sub", id: "Scout1", name: "scout" };
 		sub.ctx.hasUI = false;
 		sub.findMap = { "mock/fb": { id: "fb-model" } };
 		try {
-			await fn(root, sub);
+			await fn(root, sub, clock);
 		} finally {
 			await root.handlers["session_shutdown"]({}, root.ctx);
 		}
@@ -5458,8 +5494,21 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 		for (let i = 0; i < 200 && !cond(); i++) await Promise.resolve();
 	};
 
-	// subagentAskTimeoutMs below is a real AbortSignal.timeout — the code under test owns that
-	// platform timer, so these tests use a short genuine deadline rather than fake time.
+	/** Yields to the event loop until `cond` holds, then asserts it did: a stuck ask fails here, not at the test timeout. */
+	const until = async (cond: () => boolean): Promise<void> => {
+		for (let i = 0; i < 1_000 && !cond(); i++) await Bun.sleep(0);
+		expect(cond()).toBe(true);
+	};
+
+	/** Runs a subagent call until its ask is open on the root UI, then lets the ask window of `windowMs` run out on
+	 *  the injected clock, so no test waits on a real timer. */
+	const runPastWindow = async <T>(root: Harness, clock: FakeClock, windowMs: number, start: () => Promise<T>): Promise<T> => {
+		const opened = root.confirms + 1;
+		const pending = start();
+		await until(() => root.confirms >= opened);
+		clock.advance(windowMs);
+		return pending;
+	};
 
 	/** Root confirm that never answers: resolves only when the dialog's signal aborts */
 	const hangUntilAbort = (root: Harness): void => {
@@ -5498,18 +5547,33 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 	});
 
 	test("normal: unanswered past subagentAskTimeoutMs → second model decides; only an explicit allow permits", async () => {
-		await withBridge({ subagentAskTimeoutMs: 30, classifierFallbackModel: "mock/fb" }, async (root, sub) => {
+		await withBridge({ subagentAskTimeoutMs: 30, classifierFallbackModel: "mock/fb" }, async (root, sub, clock) => {
 			hangUntilAbort(root);
 			sub.responses = [ASK, ALLOW];
-			expect(await toolCall(sub, "bash", { command: "cargo build" })).toBeUndefined();
+			expect(await runPastWindow(root, clock, 30, () => toolCall(sub, "bash", { command: "cargo build" }))).toBeUndefined();
 			expect(sub.calls.length).toBe(2);
 			sub.calls.length = 0;
 			sub.responses = [ASK, DENY];
-			const r = await toolCall(sub, "bash", { command: "cargo build" });
+			const r = await runPastWindow(root, clock, 30, () => toolCall(sub, "bash", { command: "cargo build" }));
 			expect(r?.block).toBe(true);
 			expect(String(r.reason)).toContain("subagent-auto");
 			expect(String(r.reason)).toContain("second model did not approve");
 		});
+	});
+
+	test("normal: the default clock closes the ask window by itself", async () => {
+		// No injected clock: this pins the production wiring (`SYSTEM_CLOCK` through `createRuntime`), with a real 30 ms window.
+		await withBridge(
+			{ subagentAskTimeoutMs: 30, classifierFallbackModel: "mock/fb" },
+			async (root, sub) => {
+				hangUntilAbort(root);
+				sub.responses = [ASK, ALLOW];
+				expect(await toolCall(sub, "bash", { command: "cargo build" })).toBeUndefined();
+				expect(root.confirms).toBe(1);
+				expect(sub.calls.length).toBe(2); // the first layer asked, then the second model allowed after the window
+			},
+			{ realClock: true },
+		);
 	});
 
 	test("normal: a cancelled subagent run closes the root dialog, blocks, and never consults the second model", async () => {
@@ -5719,10 +5783,10 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 	test("audit records who resolved the ask: timeout (second model) vs human", async () => {
 		clearAudit();
 		try {
-			await withBridge({ audit: true, subagentAskTimeoutMs: 30, classifierFallbackModel: "mock/fb" }, async (root, sub) => {
+			await withBridge({ audit: true, subagentAskTimeoutMs: 30, classifierFallbackModel: "mock/fb" }, async (root, sub, clock) => {
 				hangUntilAbort(root);
 				sub.responses = [ASK, ALLOW];
-				await toolCall(sub, "bash", { command: "cargo build" });
+				await runPastWindow(root, clock, 30, () => toolCall(sub, "bash", { command: "cargo build" }));
 				const rec = readAudit().at(-1);
 				expect(rec.subagent).toEqual({ id: "Scout1", name: "scout", resolution: "timeout" });
 				expect(rec.fallback).toMatchObject({ triggeredBy: "subagent-ask", verdict: "allow", effective: "allow" });
@@ -5742,11 +5806,12 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 	});
 
 	describe("omp's per-handler budget (extensionHandlers.toolCallTimeoutMs)", () => {
-		// The budget is injected; the dialog's real deadline is the budget less HOST_BUDGET_MARGIN_MS, so
-		// DIALOG_BUDGET gives a genuine deadline of about 2.5 s, as with subagentAskTimeoutMs above, and
-		// SHORT_BUDGET leaves a window too short for a dialog.
+		// The budget is injected; the dialog's deadline is the budget less HOST_BUDGET_MARGIN_MS, so DIALOG_BUDGET
+		// gives a 2.5 s window, which the injected clock runs out by hand, and SHORT_BUDGET leaves a window too
+		// short for a dialog.
 		const DIALOG_BUDGET = { ms: HOST_BUDGET_MARGIN_MS + MIN_SUBAGENT_DIALOG_MS + 500, configured: false };
 		const SHORT_BUDGET = { ms: HOST_BUDGET_MARGIN_MS + 500, configured: false };
+		const DIALOG_WINDOW_MS = DIALOG_BUDGET.ms - HOST_BUDGET_MARGIN_MS;
 		const EXPIRED = "subagent ask expired before omp's handler timeout";
 
 		/** Root confirm that never settles on its own: it closes only through the dialog's abort. */
@@ -5765,12 +5830,12 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 			try {
 				await withBridge(
 					{ audit: true, subagentAskTimeoutMs: 60_000, denyPaths: [SENS] },
-					async (root, sub) => {
+					async (root, sub, clock) => {
 						const titles: string[] = [];
 						neverAnswered(root, titles);
-						const r = await toolCall(sub, "read", { path: path.join(SENS, "x.md") });
+						const r = await runPastWindow(root, clock, DIALOG_WINDOW_MS, () => toolCall(sub, "read", { path: path.join(SENS, "x.md") }));
 						expect(titles).toHaveLength(1);
-						expect(titles[0]).toMatch(/\(answer within \d+ s\)/);
+						expect(titles[0]).toContain("(answer within 3 s)");
 						expect(r?.block).toBe(true);
 						expect(String(r.reason)).toContain("subagent-expired");
 						expect(String(r.reason)).toContain("extensionHandlers.toolCallTimeoutMs");
@@ -5787,15 +5852,15 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 			} finally {
 				clearAudit();
 			}
-		}, 15_000);
+		});
 
 		test("a host-limited expiry of a classifier ask denies without consulting the second model", async () => {
 			await withBridge(
 				{ subagentAskTimeoutMs: 60_000, classifierFallbackModel: "mock/fb" },
-				async (root, sub) => {
+				async (root, sub, clock) => {
 					hangUntilAbort(root);
 					sub.responses = [ASK, ALLOW];
-					const r = await toolCall(sub, "bash", { command: "cargo build" });
+					const r = await runPastWindow(root, clock, DIALOG_WINDOW_MS, () => toolCall(sub, "bash", { command: "cargo build" }));
 					expect(root.confirms).toBe(1);
 					expect(r?.block).toBe(true);
 					expect(String(r.reason)).toContain("subagent-expired");
@@ -5804,7 +5869,7 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 				},
 				{ hostBudget: DIALOG_BUDGET },
 			);
-		}, 15_000);
+		});
 
 		test("a window too short for a dialog skips it and denies at once, without the second model", async () => {
 			clearAudit();
@@ -5836,7 +5901,7 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 			try {
 				await withBridge(
 					{ audit: true, subagentAskTimeoutMs: 60_000, denyPaths: [SENS] },
-					async (root, sub) => {
+					async (root, sub, clock) => {
 						let releaseRoot: (() => void) | undefined;
 						root.ctx.ui.confirm = (_t: string, _m: string, o?: { signal?: AbortSignal }) => {
 							root.confirms++;
@@ -5847,7 +5912,10 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 						};
 						const rootCall = toolCall(root, "read", { path: path.join(SENS, "root.md") });
 						await flush(() => releaseRoot !== undefined);
-						const r = await toolCall(sub, "read", { path: path.join(SENS, "x.md") });
+						const subCall = toolCall(sub, "read", { path: path.join(SENS, "x.md") });
+						await until(() => clock.pending() === 1); // the ask is queued behind the root dialog with its window armed
+						clock.advance(DIALOG_WINDOW_MS);
+						const r = await subCall;
 						expect(r?.block).toBe(true); // returned while the root dialog is still open
 						expect(String(r.reason)).toContain("subagent-expired");
 						expect(readAudit().at(-1).subagent).toEqual({ id: "Scout1", name: "scout", resolution: "timeout" });
@@ -5861,12 +5929,12 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 			} finally {
 				clearAudit();
 			}
-		}, 15_000);
+		});
 
 		test("a queued subagent dialog shows the time left when it opens, not when it was queued", async () => {
 			await withBridge(
 				{ subagentAskTimeoutMs: 60_000, denyPaths: [SENS] },
-				async (root, sub) => {
+				async (root, sub, clock) => {
 					const titles: string[] = [];
 					let releaseRoot: (() => void) | undefined;
 					root.ctx.ui.confirm = (title: string, _m: string, o?: { signal?: AbortSignal }) => {
@@ -5880,24 +5948,26 @@ describe("subagent gate (omp ctx.agent.kind = sub)", () => {
 					const rootCall = toolCall(root, "bash", { command: "cargo build" });
 					await flush(() => releaseRoot !== undefined);
 					const subCall = toolCall(sub, "read", { path: path.join(SENS, "x.md") });
-					await Bun.sleep(1_500); // the subagent ask waits in the queue behind the root dialog
+					await until(() => clock.pending() === 1);
+					clock.advance(1_500); // the subagent ask waits in the queue behind the root dialog
 					releaseRoot?.();
 					expect(await rootCall).toBeUndefined();
+					await until(() => titles.length === 2);
+					expect(titles[1]).toContain("(answer within 3 s)"); // 4 s window less the 1.5 s queued, not the 4 s it was queued with
+					clock.advance(4_000);
 					await subCall;
-					const shown = Number(/\(answer within (\d+) s\)/.exec(titles[1] ?? "")?.[1]);
-					expect(shown).toBeLessThan(4);
 				},
 				{ hostBudget: { ms: HOST_BUDGET_MARGIN_MS + 4_000, configured: true } },
 			);
-		}, 15_000);
+		});
 
 		test("a budget that outlasts subagentAskTimeoutMs leaves the ask deadline in charge, with no expiry notice", async () => {
 			await withBridge(
 				{ subagentAskTimeoutMs: 30, classifierFallbackModel: "mock/fb" },
-				async (root, sub) => {
+				async (root, sub, clock) => {
 					hangUntilAbort(root);
 					sub.responses = [ASK, ALLOW];
-					expect(await toolCall(sub, "bash", { command: "cargo build" })).toBeUndefined();
+					expect(await runPastWindow(root, clock, 30, () => toolCall(sub, "bash", { command: "cargo build" }))).toBeUndefined();
 					expect(root.notifies.some(([m]) => m.includes(EXPIRED))).toBe(false);
 				},
 				{ hostBudget: { ms: 200_000, configured: true } },
@@ -6775,36 +6845,40 @@ describe("end-to-end adjudication deadline", () => {
 	 *  only way out, which is exactly what the budget tests need. */
 	const hang = (opts: { signal?: AbortSignal }): Promise<never> => {
 		const { promise, reject } = Promise.withResolvers<never>();
-		opts.signal?.addEventListener("abort", () => reject(new Error("aborted by the attempt deadline")), { once: true });
+		const abort = (): void => reject(new Error("aborted by the attempt deadline"));
+		if (opts.signal?.aborted) abort();
+		else opts.signal?.addEventListener("abort", abort, { once: true });
 		return promise;
 	};
+
+	/** The end-to-end budget these tests inject: short enough that an attempt's real timeout costs a few ms, long
+	 *  enough for the pipeline to reach its first model call. A test asserts on the outcome, never on elapsed time. */
+	const SHORT_BUDGET_MS = 20;
 
 	test("the budget caps the attempt below its 25 s, and a timeout is never retried", async () => {
 		setConfig({});
 		const state = new SessionState();
 		const env = adjudicateEnv();
-		env.adjudicationBudgetMs = 50; // test seam: production uses the 27 s constant
+		env.adjudicationBudgetMs = SHORT_BUDGET_MS; // test seam: production uses the 27 s constant
 		let calls = 0;
 		env.complete = (async (_m: any, _req: any, opts: any) => {
 			calls++;
 			return hang(opts);
 		}) as any;
-		const started = Date.now();
 		const v = await adjudicate(state, { toolName: "bash", input: { command: "cargo build" } }, env);
-		const elapsed = Date.now() - started;
-		expect(v).toMatchObject({ verdict: "deny" });
+		expect(v).toMatchObject({ verdict: "deny", source: "classifier" });
+		expect(v.reason).toContain("classifier failure (fail-closed)");
 		const windowMs = Number(v.reason.match(/timed out after (\d+)ms/)?.[1]);
 		expect(windowMs).toBeGreaterThan(0);
-		expect(windowMs).toBeLessThanOrEqual(50); // the budget, not the 25 s cap
+		expect(windowMs).toBeLessThanOrEqual(SHORT_BUDGET_MS); // the budget, not the 25 s cap
 		expect(calls).toBe(1); // a timeout goes straight to the fallback, never to attempt 2
-		expect(elapsed).toBeLessThan(1_000); // ... and it fired well inside the 30 s host bound
 	});
 
 	test("a provider that returns on abort is not retried after its timeout", async () => {
 		setConfig({});
 		const state = new SessionState();
 		const env = adjudicateEnv();
-		env.adjudicationBudgetMs = 50;
+		env.adjudicationBudgetMs = SHORT_BUDGET_MS;
 		let calls = 0;
 		// Like jev: the provider resolves with stopReason "aborted" when the attempt deadline fires.
 		env.complete = (async (_m: any, _req: any, opts: any) => {
@@ -6822,7 +6896,7 @@ describe("end-to-end adjudication deadline", () => {
 		setConfig({});
 		const state = new SessionState();
 		const env = adjudicateEnv();
-		env.adjudicationBudgetMs = 50;
+		env.adjudicationBudgetMs = SHORT_BUDGET_MS;
 		let calls = 0;
 		env.complete = (async (_m: any, _req: any, opts: any) => {
 			calls++;
@@ -6839,7 +6913,7 @@ describe("end-to-end adjudication deadline", () => {
 		setConfig({});
 		const state = new SessionState();
 		const env = adjudicateEnv();
-		env.adjudicationBudgetMs = 50;
+		env.adjudicationBudgetMs = SHORT_BUDGET_MS;
 		let calls = 0;
 		env.complete = (async (_m: any, _req: any, opts: any) => {
 			calls++;
@@ -6869,37 +6943,35 @@ describe("end-to-end adjudication deadline", () => {
 	});
 
 	test("the temperature-rejection re-fire shares the attempt's single timeout window", async () => {
-		// Real clock on purpose: the window is a native AbortSignal.timeout, which fake timers do not
-		// drive, and the latency below stands in for a provider that answers slowly — neither can be
-		// expressed deterministically. Kept to ~200 ms.
 		setConfig({});
 		const state = new SessionState();
 		const env = adjudicateEnv({ model: { id: "mock/temp-reject" } });
-		env.adjudicationBudgetMs = 300;
+		env.adjudicationBudgetMs = SHORT_BUDGET_MS;
 		let calls = 0;
+		let refireWindowSpent: boolean | undefined;
 		env.complete = (async (_m: any, _req: any, opts: any) => {
 			calls++;
 			if (calls === 1) {
-				// The provider rejects the temperature-bearing request only after burning most of the
-				// window; the re-fire must not receive a fresh one on top of it.
-				await Bun.sleep(250);
+				// The provider rejects the temperature-bearing request only once the window has run out; the
+				// re-fire must not receive a fresh window on top of it.
+				await new Promise<void>((resolve) => opts.signal?.addEventListener("abort", () => resolve(), { once: true }));
 				return { content: [], stopReason: "error", errorMessage: "temperature is not supported" };
 			}
+			refireWindowSpent = opts.signal?.aborted;
 			return hang(opts);
 		}) as any;
-		const started = Date.now();
 		const v = await adjudicate(state, { toolName: "bash", input: { command: "cargo build" } }, env);
-		const elapsed = Date.now() - started;
 		expect(calls).toBe(2); // the re-fire ran
-		expect(v.verdict).toBe("deny");
-		expect(elapsed).toBeLessThan(450); // one window, not two: ~300 ms, not ~600 ms
+		expect(refireWindowSpent).toBe(true); // it started inside the attempt's spent window, not a fresh one
+		expect(v).toMatchObject({ verdict: "deny", source: "classifier" });
+		expect(v.reason).toContain("classifier failure (fail-closed)");
 	});
 
 	test("a slow first layer times out into the fallback instead of dying at the host bound", async () => {
 		setConfig({ classifierFallbackModel: "mock/fb" });
 		const state = new SessionState();
 		const env = adjudicateEnv({ fallback: { model: { id: "fb-model" }, thinking: "off" } });
-		env.adjudicationBudgetMs = 200;
+		env.adjudicationBudgetMs = SHORT_BUDGET_MS;
 		let calls = 0;
 		env.complete = (async (_m: any, _req: any, opts: any) => {
 			calls++;

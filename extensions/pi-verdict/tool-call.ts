@@ -142,7 +142,7 @@ export async function handleToolCall(rt: GateRuntime, event: ToolCallEvent, ctx:
 		return undefined;
 	};
 	if (!rt.enabled) return observeUngated();
-	const handlerStart = Date.now();
+	const handlerStart = rt.clock.now();
 	const sub = subagentIdentity(ctx);
 	const mode = rt.state.userRules.subagentGate;
 	if (sub && mode === "off") return observeUngated();
@@ -230,7 +230,7 @@ async function askOnRootUi(
 	ask: SubagentAsk,
 ): Promise<GateBlock | undefined> {
 	const askTimeoutMs = rt.state.userRules.subagentAskTimeoutMs;
-	const window = subagentAskWindow(askTimeoutMs, ask.budget, Date.now() - ask.handlerStart);
+	const window = subagentAskWindow(askTimeoutMs, ask.budget, rt.clock.now() - ask.handlerStart);
 	// Fails closed with no second model: what remains of the host budget is too short for a model call.
 	const expireOnHostBudget = (): GateBlock => {
 		audit.finalize({ subagent: { ...ask.sub, resolution: "timeout" } });
@@ -242,10 +242,13 @@ async function askOnRootUi(
 		};
 	};
 	if (window.hostLimited && window.ms < MIN_SUBAGENT_DIALOG_MS) return expireOnHostBudget();
-	const deadline = AbortSignal.timeout(window.ms);
+	const deadline = rt.clock.timeout(window.ms);
 	const signal = ask.ctx.signal ? AbortSignal.any([deadline, ask.ctx.signal]) : deadline;
 	// The race closes the wait even while the ask is still queued behind another dialog.
-	const r = await untilAborted(presentAudited(rt, verdict, pc, audit, { signal, deadlineAt: Date.now() + window.ms }), signal);
+	const r = await untilAborted(
+		presentAudited(rt, verdict, pc, audit, { signal, deadlineAt: rt.clock.now() + window.ms, now: () => rt.clock.now() }),
+		signal,
+	);
 	if (r !== "aborted") {
 		audit.finalize({ ...answered(r), subagent: { ...ask.sub, resolution: "human" } });
 		return r;

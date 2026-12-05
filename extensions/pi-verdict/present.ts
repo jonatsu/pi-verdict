@@ -61,6 +61,8 @@ export interface PresentedCall {
 export interface AskWait {
 	readonly signal: AbortSignal;
 	readonly deadlineAt: number;
+	/** The clock `deadlineAt` is measured on. */
+	readonly now: () => number;
 }
 
 /** Adds the subagent label to a `🛡️` notification or dialog title. */
@@ -134,7 +136,7 @@ function presentDeny(state: SessionState, v: DenyVerdict, pc: PresentedCall): Ga
 
 /** Puts an ask to the human; interactive only, since the pipeline turns a headless ask into a deny. */
 async function presentAsk(rt: GateRuntime, v: AskVerdict, pc: PresentedCall, wait?: AskWait): Promise<GateBlock | undefined | "aborted"> {
-	const timing = { signal: wait?.signal, deadlineAt: wait?.deadlineAt };
+	const timing = { signal: wait?.signal, deadlineAt: wait?.deadlineAt, now: wait?.now };
 	if (v.source === "protected-path") {
 		// No EXPLAIN-GATE: the protected path must not reach a model provider (ADR-0002).
 		const detail = v.detail ?? "(see pi-verdict.json)";

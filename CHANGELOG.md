@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `AutoModeDeps` gains an optional `clock` (type `GateClock`, exported from the package entry), the time source that measures a subagent ask's window; it defaults to the wall clock, so behavior is unchanged. Tests inject their own to run the window out without waiting.
 - Pushing a version tag now publishes the package and creates the GitHub release; the release body is the version's section of this file (`bun run release-notes`). `bun run release-check` fails when that section is missing or empty.
 
 ## [0.29.0] - 2026-12-05

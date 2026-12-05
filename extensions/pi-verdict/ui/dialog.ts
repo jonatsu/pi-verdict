@@ -157,18 +157,23 @@ async function pickAsk(_ui: UiContext, _spec: ApproveDialogSpec, _signal?: Abort
  *  EXPLAIN-GATE role; the answer is shown in the re-opened dialog). Escape in a follow-up input
  *  returns to the dialog. Hosts without the rich dialog get the plain yes/no `confirm`.
  *  Dialogs are serialized process-wide (omp queues `confirm`/`select` but not `custom`), and
- *  `signal` cancels a pending or shown dialog → "aborted". With `deadlineAt` (epoch ms) the title shows the
- *  seconds left to answer. */
+ *  `signal` cancels a pending or shown dialog → "aborted". With `deadlineAt` (epoch ms on the clock `now` reads) the
+ *  title shows the seconds left to answer. */
 export async function confirmAsk(
 	ui: UiContext,
 	spec: ApproveDialogSpec,
-	opts: { signal?: AbortSignal; deadlineAt?: number; explain?: (question: string | null) => Promise<ExplainGateResult> } = {},
+	opts: {
+		signal?: AbortSignal;
+		deadlineAt?: number;
+		now?: () => number;
+		explain?: (question: string | null) => Promise<ExplainGateResult>;
+	} = {},
 ): Promise<AskDecision | "aborted"> {
-	const { signal, deadlineAt, explain } = opts;
+	const { signal, deadlineAt, now = Date.now, explain } = opts;
 	const dialogOpts = signal ? { signal } : undefined;
 	// Computed when the dialog opens, so time spent queued behind another dialog is not shown as left.
 	const titleNow = (): string =>
-		deadlineAt === undefined ? spec.title : `${spec.title} (answer within ${Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000))} s)`;
+		deadlineAt === undefined ? spec.title : `${spec.title} (answer within ${Math.max(0, Math.ceil((deadlineAt - now()) / 1000))} s)`;
 	return serializeDialog(async (): Promise<AskDecision | "aborted"> => {
 		let explanation: string | undefined;
 		for (;;) {
