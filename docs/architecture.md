@@ -31,7 +31,7 @@ sequenceDiagram
   opt verdict is ask
     Handler->>User: dialog (root UI)
     User-->>Handler: yes / no / no with explanation
-    Note over Handler,User: rich dialog through ui.custom; plain confirm when it is unavailable or breaks
+    Note over Handler,User: rich dialog through ui.custom, plain confirm when it is unavailable or breaks
   end
   Handler-->>Host: undefined (run) or { block, reason }
   Host-->>Agent: tool result or block reason
