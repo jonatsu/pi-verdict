@@ -13,7 +13,7 @@ ADR is reviewed by the user before any of its code is written; see "Decisions". 
 independent of `docs/plans/archive/tool-access-hardening.md` for items 1-8 and 11, and builds on it for items 9, 10
 and 12; see "Interaction with the tool-access plan".
 
-Written 2026-10-05 against HEAD `c7f9d2e` (`v0.17.0`), and extended the same day against HEAD `3215e89` (the
+Written 2026-10-05 against HEAD `73a134f` (`v0.17.0`), and extended the same day against HEAD `56ffcc4` (the
 extension source is unchanged between the two). This file was first committed as
 `docs/plans/allow-operands-and-floor-gaps.md`; it was renamed when items 9-12 joined, before any item was executed.
 Line references are to `extensions/pi-verdict.ts` at those commits. The file has grown to 6,285 lines since, so
@@ -100,7 +100,7 @@ Three smaller floor gaps, from the same evaluation:
 - `dd … of=/dev/disk2` and `of=/dev/rdisk2` (macOS device names) miss `raw-device` (`:117-118`).
 - `git stash clear` reaches only the classifier.
 
-Further measurements at HEAD `3215e89`, taken while merging items 9-12, motivate item 1a and Part B:
+Further measurements at HEAD `56ffcc4`, taken while merging items 9-12, motivate item 1a and Part B:
 
 | Call | Result | Why it matters |
 | --- | --- | --- |
@@ -304,7 +304,7 @@ can be admitted soundly. So adopt a fast path **behind the same guard**, never b
   `allow` rules are evaluated: after the floor, user `deny`, the `.omp` gate and `denyPaths`, and only when
   `allowAdmits(command, cwd)` is true. It can therefore never override a deny or an ask, and it never sees a compound
   command, a secret operand or an operand the gate cannot expand (item 1a).
-- **Ordering with the over-cap ask.** The tool-access plan's Phase 4 has landed (`f3b47a5`): its "too long to
+- **Ordering with the over-cap ask.** The tool-access plan's Phase 4 has landed (`16c6419`): its "too long to
   judge" ask runs before every allow path, built-in or user. An over-cap command is never fast-path-allowed
   (tool-access plan, "Interaction with the call-model plan").
 - **Config.** A new key, `fastPath` (boolean). **It defaults to `true`; this is the recommendation, agreed with the
@@ -646,7 +646,7 @@ This settles the tool-access plan's open loader question.
 
 ## Interaction with the tool-access plan
 
-`docs/plans/archive/tool-access-hardening.md` has been executed (its round outcome landed in `a0cbd2f`). Its
+`docs/plans/archive/tool-access-hardening.md` has been executed (its round outcome landed in `67c93fe`). Its
 "Interaction with the call-model plan" section covers this plan from its side. Every dependency below is therefore
 met.
 

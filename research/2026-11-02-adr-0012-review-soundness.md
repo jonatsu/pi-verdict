@@ -1,12 +1,12 @@
 # ADR-0012 review: soundness and risk
 
-Review of `docs/adr/0012-shared-shell-reading.md` (status `proposed`, untracked on `main` at `e5f8709`), read on 2026-11-02
+Review of `docs/adr/0012-shared-shell-reading.md` (status `proposed`, untracked on `main` at `c06862c`), read on 2026-11-02
 against the code on that commit. The lens is soundness and risk: whether the proposed `ShellReading` can carry a `sound`
 status that the floor and the allow layer may trust, whether the migration really never grades a call less strictly than
 today, how the design fails, and what else it touches. A sibling review covers necessity and cost
 (`research/2026-11-02-adr-0012-review-*.md`).
 
-Citations are `path:line` in this repository at `e5f8709`, unless they name the omp source clone
+Citations are `path:line` in this repository at `c06862c`, unless they name the omp source clone
 (`.scratch/research/oh-my-pi`, `packages/coding-agent` 18.13.0) or the pi package in `node_modules`.
 
 ## Verdict

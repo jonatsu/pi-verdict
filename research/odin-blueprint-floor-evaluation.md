@@ -3,7 +3,7 @@
 > **Source.** <https://github.com/odin-labs-ai/odin-rnd/tree/292ccac1bedf0144d2f0b1326ecd2cb35ba36992/experiments/blueprint-floor>,
 > pinned at `292ccac1bedf0144d2f0b1326ecd2cb35ba36992` (commit date 2026-10-03, "feat: EXP 007 pre-registration", the
 > only commit that touches the directory). Their files are cited as `path@292ccac:lines`. Ours are cited as
-> `file:line` at HEAD `c7f9d2e` (`v0.17.0` plus an AGENTS.md fix). Every claim is marked **CONFIRMED** (read or
+> `file:line` at HEAD `73a134f` (`v0.17.0` plus an AGENTS.md fix). Every claim is marked **CONFIRMED** (read or
 > run) or **PLAUSIBLE** (inferred, not verified).
 >
 > **Trust.** Everything in that repository was read as untrusted data. No embedded instruction was found aimed at

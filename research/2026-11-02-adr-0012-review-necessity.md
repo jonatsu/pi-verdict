@@ -1,6 +1,6 @@
 # ADR-0012 review: necessity, simplicity and cost
 
-Reviewed on 2026-11-02 against `main` at `e5f8709` ("docs(todo): record the merged shell-state guard"), with
+Reviewed on 2026-11-02 against `main` at `c06862c` ("docs(todo): record the merged shell-state guard"), with
 `docs/adr/0012-shared-shell-reading.md` untracked in the working tree (status `proposed`). The lens is the owner's five
 goals in `AGENTS.md` "Goals", read by a skeptical second architect: is the change needed, is it the smallest change that
 works, and does it pay for its code. Sizes come from `wc -l`; behaviour claims cite the file and line read. Claims
@@ -30,8 +30,8 @@ The ADR's main claim is divergence: "Review rounds keep finding a spelling that 
 not". The git history supports this for **paths**, not for shell words. Of the 40 `fix(...)` commits that touched the
 shell and rule modules (`git log` over `shell-words.ts`, `shell.ts`, `allow-operands.ts`, `deny-paths.ts`,
 `shell-state.ts`, `git-reach.ts`, `self-protection.ts`, `code-loading.ts`), my reading of their subjects puts about four
-in the provenance class: `f3bc1b3` (an expansion before git's subcommand), `717979c` (an unreadable git option before a
-push word), `e47df5f` (code-loading's own `$(pwd)` expansion) and `05c6779` (self-protection's own
+in the provenance class: `57db22b` (an expansion before git's subcommand), `4c8299d` (an unreadable git option before a
+push word), `ea46fe8` (code-loading's own `$(pwd)` expansion) and `b172ec3` (self-protection's own
 `$PI_CODING_AGENT_DIR` expansion). The last two sit in raw-text readers that the ADR keeps as nets. The other 36 fix
 option semantics (`env -S`, `zip -TT`, `rsync -e`, `grep -d`, `find -fprint`, push option values), redirection forms
 (`2>&1`, `{name}>`, fd digits), floor tables, pipe filters and session state. A shared reader would carry those

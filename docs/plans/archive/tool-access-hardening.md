@@ -2,8 +2,8 @@
 
 Slug: `tool-access-hardening-plan`
 
-**Status: COMPLETED — 2026-10-05.** Executed as ten commits (`01260f9` … `0f0ab53`, including one
-fix-forward commit, `218d7e2`); the round outcome is appended at the end of this document ("Round outcome").
+**Status: COMPLETED — 2026-10-05.** Executed as ten commits (`736b179` … `b4b28dc`, including one
+fix-forward commit, `487d524`); the round outcome is appended at the end of this document ("Round outcome").
 It shipped in `v0.18.0` (2026-10-07), whose `CHANGELOG.md` section also records the later review fixes
 and the host path resolution that followed the round. What follows is revision 3, the plan as approved on
 2026-10-05.
@@ -14,9 +14,9 @@ re-review of revision 2 (findings R2-1–R2-14, all applied) and the 2026-10-05 
 revision 3 (the opaque narrowing + four minors, all applied).
 
 **Basis:** `docs/plans/archive/input-coverage-hardening.md` (the 2026-10-04 proposal; items re-triaged against
-HEAD `c7f9d2e`, `v0.17.0` — two of its items already landed with the probe-apparatus round, see the
+HEAD `73a134f`, `v0.17.0` — two of its items already landed with the probe-apparatus round, see the
 disposition table). Gate-side facts below were re-verified against `extensions/pi-verdict.ts` at
-`c7f9d2e` (= `889c57a` + the AGENTS.md package-name fix) by symbol, not by the proposal's now-stale
+`73a134f` (= `af2a160` + the AGENTS.md package-name fix) by symbol, not by the proposal's now-stale
 line numbers. Host-side tool shapes were pinned
 2026-10-05 from the installed sources (omp 18.5.1 `src/…`, pi 0.84.3 `dist/…`) and are cited inline
 per fact in Phase 2.
@@ -32,7 +32,7 @@ classifier or an ask. The probe-apparatus round closed the shell-tokeniser, kern
 input-keyed discipline (the layer-0 R3 model) to the other layers, and lands the proposal's remaining
 items in the order its "Suggested order" section implies, adjusted for what has already shipped.
 
-Verified defects this round closes (evidence at HEAD `889c57a`):
+Verified defects this round closes (evidence at HEAD `af2a160`):
 
 1. **Multi-file omp `edit` is a silent rule allow (proposal item 1, critical).** omp's
    `normalizeToolEventInput` hands extensions `{input, paths}` — no `path` — for a multi-header
@@ -57,9 +57,9 @@ Verified defects this round closes (evidence at HEAD `889c57a`):
    separately stops reading at `BASH_MAX_MATCH_LEN` = 8192.
 
 Already landed since the proposal (do **not** re-do): item 2 — `allowAdmits` guards the user allow
-loop (commit `a3c7071`, ADR-0008); item 5's core — the monotone floor (tripwire decides hits, the
-sound-gated word view only clears; commit `7ad1014`, ADR-0007); item 8's package-name staleness
-(commit `c7f9d2e`) and CONTEXT's kernel-true tier (commit `6594ebd`).
+loop (commit `d389dd4`, ADR-0008); item 5's core — the monotone floor (tripwire decides hits, the
+sound-gated word view only clears; commit `ffa0861`, ADR-0007); item 8's package-name staleness
+(commit `73a134f`) and CONTEXT's kernel-true tier (commit `e7d9083`).
 
 ## Universal-plugin constraints (binding for every phase)
 
@@ -451,7 +451,7 @@ later ask-producing phase improvises the contract):
 
 1. **AGENTS.md staleness:** `gateOmpDir` default (off), `classifierFallbackMode` default (`enforce`),
    the removed shadow cache, and the ADR-0001-removal framing (ADR-0005 restored the layer) — the
-   lint/biome and package-name points are already fixed (Phase 1 commit and `c7f9d2e`).
+   lint/biome and package-name points are already fixed (Phase 1 commit and `73a134f`).
 2. **ADR-0002**'s 2026-09-25 amendment gains its pointer to ADR-0005.
 3. **`publish.yml`** still publishes `@frapetti-dev/pi-verdict`; the package is
    `@jonatsu/pi-verdict`. **Decision point (user):** fix the workflow's scope + registry block to
@@ -520,10 +520,10 @@ commits (rebase discipline), no logical ones.
 | Proposal item | Where addressed |
 |---|---|
 | 1 multi-file omp edit silent allow | Phase 2 (adapter + classifyWrites + opaque-write ask; ADR-0009); its "Unverified: does omp perform the second write without its own approval" — answered: `yolo` default auto-approves (Phase 2 step 8) |
-| 2 user allow matches raw command text | **done** — commit `a3c7071` (`allowAdmits`, ADR-0008, probe user-allow family) |
+| 2 user allow matches raw command text | **done** — commit `d389dd4` (`allowAdmits`, ADR-0008, probe user-allow family) |
 | 3 trusted override can widen the gate | Phase 1 (direction table; ADR-0006 amendment) |
 | 4 tools outside pi's eight names skip declarations | Phase 3 (shape-keyed coverage by payload + `getActiveTools` report) |
-| 5 floor monotone instead of tokeniser-dependent | **core done** — commit `7ad1014` (tripwire + sound-gated word view, ADR-0007); residual lexer consolidation deferred with the path service |
+| 5 floor monotone instead of tokeniser-dependent | **core done** — commit `ffa0861` (tripwire + sound-gated word view, ADR-0007); residual lexer consolidation deferred with the path service |
 | 6a truncated actions / protected-path leakage / broken policy | Phase 4 (over-cap ask, precise cap counting — superseding the proposal's gray-mark idea; the beyond-cap no-allow pin stays), Phase 5, Phase 6 respectively |
 | 7 timeout budget | Phase 7 (adaptive budget) |
 | 8 path service / file split / supply chain / stale AGENTS.md / policy lint | Phase 8 (docs + supply chain) and the policy-lint bullet in Phase 3; **path service and file split deferred** (below) |
@@ -630,16 +630,16 @@ scoped re-verification by both lanes → commit. The tag-keyed dispositions live
 
 | # | Hash | Phase |
 |---|---|---|
-| 1 | `01260f9` | Phase 0 — ask-source seam (`RuleResult.askSource` → `Verdict.source`, no behavior change) |
-| 2 | `94a692d` | Phase 1 — project overrides narrow by direction (item 3) |
-| 3 | `73fde79` | Phase 2 — tool-access adapter (item 1, ADR-0009) |
-| 4 | `8c8c1f0` | Phase 3 — eval semantics + session-start coverage report (item 4) |
-| 5 | `f3b47a5` | Phase 4 — transcript action-line integrity (item 6a) |
-| 6 | `1220951` | Phase 5 — transcript redaction (item 6b, ADR-0002 amendment) |
-| 7 | `32d329e` | Phase 6 — policyDegraded (item 6c, ADR-0010) |
-| 8 | `218d7e2` | **extra commit** — fix-forward for the backfill review of commits 1–6 (21 findings) |
-| 9 | `7c5dbe9` | Phase 7 (plan commit 8) — end-to-end adjudication deadline (item 7) |
-| 10 | `0f0ab53` | Phase 8 (plan commit 9) — docs + supply-chain sync (item 8) |
+| 1 | `736b179` | Phase 0 — ask-source seam (`RuleResult.askSource` → `Verdict.source`, no behavior change) |
+| 2 | `5aa0874` | Phase 1 — project overrides narrow by direction (item 3) |
+| 3 | `48a2602` | Phase 2 — tool-access adapter (item 1, ADR-0009) |
+| 4 | `6928853` | Phase 3 — eval semantics + session-start coverage report (item 4) |
+| 5 | `16c6419` | Phase 4 — transcript action-line integrity (item 6a) |
+| 6 | `5ba2b2d` | Phase 5 — transcript redaction (item 6b, ADR-0002 amendment) |
+| 7 | `af9d8b9` | Phase 6 — policyDegraded (item 6c, ADR-0010) |
+| 8 | `487d524` | **extra commit** — fix-forward for the backfill review of commits 1–6 (21 findings) |
+| 9 | `d9c4b19` | Phase 7 (plan commit 8) — end-to-end adjudication deadline (item 7) |
+| 10 | `b4b28dc` | Phase 8 (plan commit 9) — docs + supply-chain sync (item 8) |
 
 Numbering deviation: the backfill fix-forward took the plan's commit-8 slot, so Phases 7 and 8 landed
 as commits 9 and 10. The delivery list's "exactly these nine commits" was extended by the
@@ -691,7 +691,7 @@ for 431 → 448 and 92 → 93.
 - **User-side**: create the `v0.17.0` GitHub Release from your own terminal (the deny floor blocks
   `gh release`). `publish.yml` now targets `@jonatsu` and authenticates with its own `GITHUB_TOKEN`
   (`packages: write`), so there is nothing to set up (`TODO.md`). *Superseded on 2026-10-07:* `v0.17.0`
-  stays a tag with no release, because its `publish.yml` predates the scope fix (`0f0ab53`); its changes
+  stays a tag with no release, because its `publish.yml` predates the scope fix (`b4b28dc`); its changes
   ship to users as `v0.18.0`.
 - The five budget tests use the real clock (50–300 ms, ~350 ms total); the one test that needs genuine
   provider latency carries the repo rule's required justification comment.

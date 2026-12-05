@@ -17,7 +17,7 @@ this round; the follow-up `gate-architecture-fixes` round owns the single bump/t
 **Revision 2 (2026-10-04):** incorporates the external review of revision 1
 (`research/2026-10-04-probe-apparatus-plan-review.md`: findings F1–F24, the nits, and the four user
 decisions recorded there). Revision 1 was never executed. The disposition table near the end maps every finding to
-the section that addresses it. Review evidence for F4/F5/F8/F24 was re-executed against HEAD `6136aa0` in this
+the section that addresses it. Review evidence for F4/F5/F8/F24 was re-executed against HEAD `eb390a1` in this
 session and reproduces exactly.
 
 ## Context
@@ -598,15 +598,15 @@ remaining items: F1+F3, F5, F6, F7, F8, F9, F10, F11, F12, F13, F14-optional) ow
 Phase 4–6 landed as the plan's commits 4–6 plus one conformance-review sync commit; the case table
 is fully green.
 
-- Commits: `6594ebd` `fix(path): kernel walker items 7–8` (Phase 4 fixes 1–2; F1, F20),
-  `111dad4` `fix(path): XDG config root (item 9)` (fix 3; F15), `f2c009f` `fix(path): denyPaths +
-  user rules kernel tier (item 10)` (fix 4; F11; ADR-0002 amendment), `bb631c9` `docs(path): sync
+- Commits: `e7d9083` `fix(path): kernel walker items 7–8` (Phase 4 fixes 1–2; F1, F20),
+  `fa31064` `fix(path): XDG config root (item 9)` (fix 3; F15), `6bc7cad` `fix(path): denyPaths +
+  user rules kernel tier (item 10)` (fix 4; F11; ADR-0002 amendment), `d47ee72` `docs(path): sync
   verification record + README pipeline branch (F14)`. No bump, no tag, no push (release hold intact).
 - Probe progression this session: 72/0/7 → 77/0/2 → **79 pass, 0 fail, 0 open**. `bun test` 398 pass,
   1 skip, 0 fail; typecheck and `biome ci .` clean; `docs/coverage.md` fresh at HEAD.
 - Provenance: `extensions/pi-verdict.ts` =
-  `650f5ffb65fab2169d2236e312b7aefa8ab94080e878e869c5061d5638915c28` at `f2c009f`, matching
-  `git show HEAD:extensions/pi-verdict.ts | sha256sum` (the commits after `f2c009f` are docs-only and
+  `650f5ffb65fab2169d2236e312b7aefa8ab94080e878e869c5061d5638915c28` at `6bc7cad`, matching
+  `git show HEAD:extensions/pi-verdict.ts | sha256sum` (the commits after `6bc7cad` are docs-only and
   do not touch the extension blobs).
 - Deliberate deviations from the plan text: the plan's "three thin consumers" of `kernelWalk` landed
   as `kernelForms` plus the `classifyPath` flag check consuming `kernelWalk` directly (no
@@ -619,4 +619,4 @@ is fully green.
   semantics, which fired exactly twice (the five XDG cases, then the two item-10 cases — both expected).
 - Conformance review (plan-critic against this revision): found the two F14 gaps — the stale
   "`denyPaths` … not changed" claim in `docs/verification-2026-10-04.md` and the missing
-  unresolved-write branch in the README pipeline text; both fixed in `bb631c9`. No other mismatch.
+  unresolved-write branch in the README pipeline text; both fixed in `d47ee72`. No other mismatch.

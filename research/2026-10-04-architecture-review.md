@@ -1,6 +1,6 @@
 # pi-verdict architecture review (2026-10-04)
 
-> **Provenance.** Produced by an external reviewer on 2026-10-04 against HEAD `6136aa0`
+> **Provenance.** Produced by an external reviewer on 2026-10-04 against HEAD `eb390a1`
 > (`v0.16.0-fork.6`) and preserved here so its numbered findings (F1–F14) stay citable from tracked
 > documents (ADR-0007/0008, `docs/plans/probe-apparatus.md`). Findings are historical evidence at that
 > revision, not current behaviour: verify against the tree before relying on any line number or claim.
@@ -24,7 +24,7 @@ harness, provenance and coverage tooling. They are referenced below only where a
 
 **Health score:** 35/100 (two Critical, six Important, five Suggested; Informational not scored).
 
-**Date:** 2026-10-04, reviewed at `6136aa0` (`v0.16.0-fork.6`). Evidence came from repository search, ranged reads,
+**Date:** 2026-10-04, reviewed at `eb390a1` (`v0.16.0-fork.6`). Evidence came from repository search, ranged reads,
 and the host source.
 
 **Verdict: `NEEDS_REVISION`.** The pipeline's shape is sound and worth keeping, but two paths return a deterministic

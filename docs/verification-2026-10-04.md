@@ -4,9 +4,9 @@ This is a dated record, not current guidance. Later behavior is in `CHANGELOG.md
 
 Observed results for the handoff's verification list, run on Oh-My-Pi 18.5.1 (Linux/WSL2).
 The pinned ref is the commit carrying this file; the diff range for review is
-`frapetti/main..v0.16.0-fork.2`. First-pass chain: `7938bc2` (self-protection + defaults),
-`7f28966` (docs), `47fce9e` (package rename), `3f22dee` (Biome tooling), `e867294`/`0db3685`/
-`428c909` (verification record). Review-fix chain: `3239e3a` (R2–R9), `a6912b0` (R1 format).
+`frapetti/main..v0.16.0-fork.2`. First-pass chain: `d0bdc04` (self-protection + defaults),
+`6abbe8e` (docs), `6ed7b21` (package rename), `4ca241b` (Biome tooling), `7ef7295`/`4081a7b`/
+`5f7084e` (verification record). Review-fix chain: `1d3e04f` (R2–R9), `4b4a7d1` (R1 format).
 
 ## V1 — the fork is what omp loaded
 
@@ -132,7 +132,7 @@ The same cases are pinned as tests in `self-protection layer (ADR-0005)`.
   1 skip, 0 fail.
 - `mise.toml` pins `aqua:biomejs/biome@2.5.15`; `mise.lock` covers 7 platforms. Formatting is
   applied across `extensions/` and `tests/`, and CI runs `biome ci .` (lint + format + import
-  order). The formatting commit is `a6912b0`; its only transformation was the formatter plus
+  order). The formatting commit is `4b4a7d1`; its only transformation was the formatter plus
   the organizeImports assist (lint was clean beforehand, so no lint fix was applied).
 
 ## Built-in layers pass (fork `v0.16.0-fork.4`)
@@ -275,7 +275,7 @@ Suite: `bun run typecheck` exit 0; `bun test` 358 pass, 1 skip, 0 fail; `biome c
 
 ## Path fixes round (2026-10-05, post-fork.6, untagged)
 
-Commits `6594ebd` (items 7–8), `111dad4` (item 9) and `f2c009f` (item 10) close the remaining
+Commits `e7d9083` (items 7–8), `fa31064` (item 9) and `6bc7cad` (item 10) close the remaining
 path-layer residue. Two claims in the Item 4 section above are superseded by this round and stood
 only for `v0.16.0-fork.6`:
 

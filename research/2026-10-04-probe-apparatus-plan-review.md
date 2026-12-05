@@ -1,6 +1,6 @@
 # Review of `docs/plans/probe-apparatus.md` (2026-10-04)
 
-> **Provenance.** Produced by an external reviewer on 2026-10-04 against HEAD `6136aa0`
+> **Provenance.** Produced by an external reviewer on 2026-10-04 against HEAD `eb390a1`
 > (`v0.16.0-fork.6`) and preserved here so its numbered findings (F1–F24, and the re-review's
 > N1–N14) stay citable from tracked documents (`docs/plans/probe-apparatus.md`). Findings are
 > historical evidence at that revision, not current behaviour: verify against the tree before
@@ -20,7 +20,7 @@ reference.
 ## Re-review of plan revision 2
 
 The citation conventions are the same as below. EXECUTED means the claim was run against `gitPushForce` at HEAD
-`6136aa0`:
+`eb390a1`:
 
 | Input | `gitPushForce` today | Finding |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ The citation conventions are the same as below. EXECUTED means the claim was run
 
 - **Plan:** l.344-345 treats `<` and `>` as word breaks, but `&` stays a command operator (`:151`, `:208`).
 - **Evidence:** in `git push origin main 2>&1 --force`, the `&` starts a new segment, so `--force` falls outside the
-  push segment (EXECUTED: `false`). The d5a8115 regex's `[^;|&]*` missed this too.
+  push segment (EXECUTED: `false`). The 045562e regex's `[^;|&]*` missed this too.
 - **Fix:**
   - Consume `>&`, `<&`, `&>`, `&>>`, `>|` and `<>`, together with any leading file-descriptor digits, as a single
     redirection, and do not emit them as operators.
@@ -247,7 +247,7 @@ These do not block the work. If the user does not answer, OMP applies the defaul
 **Revision 2 (2026-10-04):** the user has answered the four open questions. The answers are recorded in the last
 section, "Decisions taken by the user", and in F8, F12, F13, F20 and F24. The findings themselves are unchanged.
 
-Reviewed 2026-10-04 against HEAD `6136aa0` (tag `v0.16.0-fork.6`, `bun test` 359 pass). The review was done by an
+Reviewed 2026-10-04 against HEAD `eb390a1` (tag `v0.16.0-fork.6`, `bun test` 359 pass). The review was done by an
 adversarial plan reviewer and the claims were independently re-run. Plan line numbers refer to
 `docs/plans/probe-apparatus.md`, and code line numbers refer to `extensions/pi-verdict.ts` at HEAD.
 
@@ -425,9 +425,9 @@ open.
 
 ### F8. Other tokeniser regressions in the same class appear in neither the handover nor the plan (CONFIRMED + EXECUTED)
 
-The `d5a8115` regex was
+The `045562e` regex was
 `/\bgit\b(?:\s+-[cC]\s+\S+)*\s+push\b[^;|&]*(\s-[a-zA-Z]*f[a-zA-Z]*\b|--force(?![-\w]))/i` (see
-`git show d5a8115:extensions/pi-verdict.ts`, l.127). It denied all three spellings below; the fork.6 tokeniser misses
+`git show 045562e:extensions/pi-verdict.ts`, l.127). It denied all three spellings below; the fork.6 tokeniser misses
 each one. EXECUTED: all three return `false` today.
 
 - **Backtick substitution:** `` `git push --force origin main` `` tokenises to `` `git ``, and `wordBasename`

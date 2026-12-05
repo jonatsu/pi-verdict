@@ -1,7 +1,7 @@
 # Subagent ask visibility on the root session (live repro, omp 18.12.6)
 
 Date: 2026-10-24. Host: omp 18.12.6 (omp source tag v18.12.6 under `.scratch/research/oh-my-pi`). Extension: working tree at
-HEAD `55812af` (the tree moved under the investigation from other commits; line numbers below are for that HEAD).
+HEAD `4001c97` (the tree moved under the investigation from other commits; line numbers below are for that HEAD).
 Method: interactive omp in tmux (200x50), throwaway agent dir + project under `/tmp`, `denyPaths: [<proj>/secret]`,
 `audit: true`, `subagentAskTimeoutMs: 90000`, `--tools read,task`, copies of the user's `config.yml` (no
 `extensionHandlers` key, so the host default of 30 000 ms applies). Pane polled every second.
