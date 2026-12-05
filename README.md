@@ -14,6 +14,22 @@ A tool call is one action the agent asks the host to run, such as a shell comman
 - ask: the host shows a yes or no prompt, and you decide.
 - deny: the call is blocked, and the agent receives the reason.
 
+```mermaid
+flowchart TD
+    accTitle: How pi-verdict decides a tool call
+    accDescr: The agent's tool call passes the rule layer first. Clear cases are allowed, denied or put to you there. The rest goes to a model classifier, which allows, denies or asks. An error or timeout is a deny, and an ask with no UI to answer it is a deny.
+    Agent["Agent requests a tool call"] --> Rules{"Rule layer:<br/>built-in floor, your rules,<br/>protected paths"}
+    Rules -->|clear deny| Deny(["Call blocked,<br/>agent told why"])
+    Rules -->|gray zone| Model{"Model classifier"}
+    Rules -->|needs a human| Ask{"You answer<br/>yes or no"}
+    Rules -->|clear allow| Run(["Call runs"])
+    Model -->|"deny, error or timeout"| Deny
+    Model -->|ask| Ask
+    Model -->|allow| Run
+    Ask -->|"no, or no UI to ask"| Deny
+    Ask -->|yes| Run
+```
+
 The checks run in a fixed order, and the first one that decides wins. The gate's own files, dangerous commands and secret files come first, and the answer is deny. Your `deny` patterns follow. Next come the asks: paths you declared protected, and writes where the host loads code in later sessions. Then your `allow` patterns apply, and a read, or a write inside the project, that no rule objects to is allowed. Whatever is left is the gray zone, and a model classifier decides it. [docs/layers.md](docs/layers.md) has the exact order.
 
 The classifier reads the recent user messages and tool calls, with the action under review last. It does not read tool results or the agent's own commentary, and it never learns the text of a protected path. It answers allow, ask or deny. By default the classifier is the session's own model, and `--auto-mode-model provider/id` picks another one.
