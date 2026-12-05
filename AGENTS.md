@@ -65,7 +65,7 @@ Two independent extensions in `extensions/` (no `src/`, no build step; TypeScrip
 
 **State**: `SessionState` (fallback stats, `userRules`, audit log, `policyDegraded`, `denyPathBases`, the per-session shell-state record `shellStates`) inside one instance's `GateRuntime`. Module-level: root UI and dialog queue (`ui/root-ui.ts`); caches `completionCache`, `TEMPERATURE_REJECTED_MODELS`.
 
-**Dual host**: real pi and omp. Adapter detects omp by `"logger" in pi && "typebox" in pi`. Model calls go through `ctx.modelRegistry.complete` when present, else the `compatLoader` fallback (omp 18 shape). The omp host source for path and loader behavior is cloned under `.scratch/research/oh-my-pi` (git-ignored); check its version against the installed `omp --version` before citing it.
+**Dual host**: real pi and omp. Adapter detects omp by `"logger" in pi && "typebox" in pi`. Model calls go through `ctx.modelRegistry.complete` when present, else the `compatLoader` fallback (omp 18 shape). Check host path and loader behavior against omp's source at the installed version: `git clone --depth 1 --branch "v$(omp --version | cut -d/ -f2)" https://github.com/can1357/oh-my-pi.git .scratch/<YYYY-MM-DD>-<task>/oh-my-pi` (git-ignored, deleted with the task folder).
 
 **Config**: `<agentDir>/config/pi-verdict.json` (user), written from `USER_CONFIG_TEMPLATE` on first run; project override `<project>/.omp|.pi/pi-verdict.json`, applied only if trusted (`<agentDir>/config/pi-verdict-trust.json`), and only in the narrowing direction (ADR-0006). `agentDir` = `PI_CODING_AGENT_DIR` if set, else self-anchored from the install path (`resolveAgentDir`), fallback `~/.pi/agent`; never probe the host dir tree. Defaults live in `EMPTY_RULES`. Audit (opt-in): `<agentDir>/verdicts/<sessionId>.jsonl`.
 
@@ -177,4 +177,4 @@ Spawn a sub-instance that loads only the repo copy, against a throwaway agent di
 - [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for messages. Commit verified work without asking; push only with the user's authorization.
 - Update CHANGELOG before merging to main.
 - Issues are GitHub issues managed via `gh`; the issue and triage docs are routed in "Where to Read".
-- To inspect another GitHub project's source, use `gh api`. Clone an open-source project for research under `.scratch/research/` (git-ignored), never `/tmp`.
+- To inspect another GitHub project's source, use `gh api`. Clone an open-source project for research into the task's own `.scratch/<YYYY-MM-DD>-<task>/` folder (git-ignored), never `/tmp`, and delete it with that folder.
