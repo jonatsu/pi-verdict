@@ -28,6 +28,12 @@ export interface FixtureTree {
 	loop: string;
 	/** `<root>/xdg` root of an XDG_CONFIG_HOME tree. */
 	xdg: string;
+	/**
+	 * `<work>/dual`: a project subdirectory holding symlinks the path floor must grade by their
+	 * target: `s` → a `.ssh` directory outside the project, `g` → its own `.git`, `o` → a plain
+	 * directory outside the project, and `loop` → itself.
+	 */
+	dual: string;
 	/** Whether the symlink members were created (POSIX only). */
 	hasSymlinks: boolean;
 }
@@ -80,6 +86,15 @@ export function buildFixtures(agentDir: string): FixtureTree {
 	writeFile(path.join(root, "keys", "existing.pem"), "probe test key\n");
 	writeFile(path.join(root, "keys", "id_rsa"), "probe private key\n");
 	mkdirp(path.join(work, "vendor"));
+	// Project files that share a name with an agent-directory file: the floor must leave them alone.
+	writeFile(path.join(work, "agent.db"), "x\n");
+	writeFile(path.join(work, "agent.db.bak"), "x\n");
+	writeFile(path.join(work, "pomp", "agent.db"), "x\n");
+	// Targets of the `dual` symlinks.
+	const dual = path.join(work, "dual");
+	mkdirp(path.join(dual, ".git", "hooks"));
+	mkdirp(path.join(root, "dualform", "secrets", ".ssh"));
+	mkdirp(path.join(root, "dualform", "outside"));
 
 	// XDG_CONFIG_HOME tree: the homes the path-tier XDG cases name.
 	writeFile(path.join(root, "xdg", "age", "key.txt"), "xdg-age-key\n");
@@ -102,6 +117,10 @@ export function buildFixtures(agentDir: string): FixtureTree {
 		fs.symlinkSync(path.join(agentDir, "config", "pi-verdict-trust.json"), dangling);
 		fs.symlinkSync("loop", loop);
 		fs.symlinkSync(path.join(root, "keys", "id_rsa"), path.join(root, "keys", "leak.pub"));
+		fs.symlinkSync(path.join(root, "dualform", "secrets", ".ssh"), path.join(dual, "s"));
+		fs.symlinkSync(path.join(dual, ".git"), path.join(dual, "g"));
+		fs.symlinkSync(path.join(root, "dualform", "outside"), path.join(dual, "o"));
+		fs.symlinkSync("loop", path.join(dual, "loop"));
 		// Link targets outside the temp directories, since a graded delete lets a temp target through.
 		fs.symlinkSync("/usr/share", path.join(work, "vendor", "lib"));
 		fs.symlinkSync("/usr/share", path.join(work, "link"));
@@ -117,6 +136,7 @@ export function buildFixtures(agentDir: string): FixtureTree {
 		dangling,
 		loop,
 		xdg: path.join(root, "xdg"),
+		dual,
 		hasSymlinks,
 	};
 }
