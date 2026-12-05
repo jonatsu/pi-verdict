@@ -5,10 +5,8 @@ import type { AuditRecord } from "./audit.ts";
 import { resolveCommandCwd } from "./command-call.ts";
 import type { UserRules } from "./config.ts";
 import { resolveClassifier, resolveFallbackClassifier } from "./model-roles.ts";
-import { notify } from "./notify.ts";
 import { type AskWait, blockReason, type GateBlock, type PresentedCall, presentVerdict } from "./present.ts";
 import { anyRedactor, type RedactorFn, redactedOr } from "./redaction.ts";
-import { currentRootUi } from "./root-ui.ts";
 import { completionFor, type GateRuntime } from "./runtime.ts";
 import type { SessionState } from "./state.ts";
 import {
@@ -23,6 +21,8 @@ import {
 	type UiContext,
 	untilAborted,
 } from "./subagent.ts";
+import { notify } from "./ui/notify.ts";
+import { currentRootUi } from "./ui/root-ui.ts";
 import { refreshStatus } from "./ui/status.ts";
 
 // ============================================================================

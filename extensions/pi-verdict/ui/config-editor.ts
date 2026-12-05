@@ -4,11 +4,11 @@ import * as path from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { findProjectConfig, projectDotDir, samePath, userConfigPath } from "../agent-dir.ts";
 import { EMPTY_RULES, USER_CONFIG_TEMPLATE } from "../config.ts";
-import { notify } from "../notify.ts";
 import type { GateRuntime } from "../runtime.ts";
 import { reloadRules } from "../session-start.ts";
 import { projectRootOf, projectTrustState, readTrustStore, rootIn } from "../trust.ts";
 import { errorMessage, isRecord } from "../untyped.ts";
+import { notify } from "./notify.ts";
 
 // ============================================================================
 // Config editor helpers (/verdict)

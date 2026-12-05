@@ -1,10 +1,10 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { JevReason } from "../../jev-adapter.ts";
 import { EXPLAIN_GATE_ROLE, type ExplainGateResult } from "../explain.ts";
-import { notify } from "../notify.ts";
-import { serializeDialog } from "../root-ui.ts";
 import type { UiContext } from "../subagent.ts";
 import { errorMessage } from "../untyped.ts";
+import { notify } from "./notify.ts";
+import { serializeDialog } from "./root-ui.ts";
 
 // ============================================================================
 // Approve dialog

@@ -44,7 +44,7 @@ describe("comments cite resolvable references", () => {
 test("every notification goes through the notify helper", () => {
 	const repoRoot = path.join(import.meta.dir, "..");
 	const direct = [...new Bun.Glob("extensions/**/*.ts").scanSync(repoRoot)].filter(
-		(f) => f !== "extensions/pi-verdict/notify.ts" && /\bui\.notify\(/.test(fs.readFileSync(path.join(repoRoot, f), "utf8")),
+		(f) => f !== "extensions/pi-verdict/ui/notify.ts" && /\bui\.notify\(/.test(fs.readFileSync(path.join(repoRoot, f), "utf8")),
 	);
 	expect(direct).toEqual([]);
 });

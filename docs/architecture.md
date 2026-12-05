@@ -205,7 +205,7 @@ flowchart TD
   Dialog --> Answer
 ```
 
-A subagent has no UI of its own, so its asks go to the root session's UI. `root-ui.ts` holds that UI and the
+A subagent has no UI of its own, so its asks go to the root session's UI. `ui/root-ui.ts` holds that UI and the
 dialog queue at module level, the one place shared by every session in the process: the host builds one extension
 instance per session, so everything else lives on that instance's `GateRuntime`. omp stops a subagent's handler
 after `extensionHandlers.toolCallTimeoutMs` and does not pause that clock for a dialog on another UI, so the gate
@@ -268,8 +268,8 @@ flowchart BT
   subgraph host [host and user]
     subagent[subagent: identity, host budget, ask window]
     clock[clock: time source of the ask window]
-    notify[notify: every notification, prefixed with the shield]
-    rootui[root-ui: shared root UI, dialog queue]
+    notify[ui/notify: every notification, prefixed with the shield]
+    rootui[ui/root-ui: shared root UI, dialog queue]
     roles[model-roles: classifier, fallback, EXPLAIN-GATE models]
     runtime[runtime: GateRuntime]
     ui[ui: dialog, footer and status line, /verdict editor]

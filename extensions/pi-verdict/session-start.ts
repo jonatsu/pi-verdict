@@ -1,7 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { findProjectConfig, userConfigPath } from "./agent-dir.ts";
-import { notify } from "./notify.ts";
-import { publishRootUi, releaseRootUi } from "./root-ui.ts";
 import type { GateRuntime } from "./runtime.ts";
 import { POLICY_DEGRADED, type RulesLoadReport } from "./state.ts";
 import { hostBudgetAdvice, subagentIdentity } from "./subagent.ts";
@@ -16,6 +14,8 @@ import {
 	TRUST_CHOICE,
 	trustStorePath,
 } from "./trust.ts";
+import { notify } from "./ui/notify.ts";
+import { publishRootUi, releaseRootUi } from "./ui/root-ui.ts";
 import { refreshStatus } from "./ui/status.ts";
 
 // ============================================================================

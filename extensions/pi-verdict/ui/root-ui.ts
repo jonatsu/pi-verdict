@@ -1,4 +1,4 @@
-import type { UiContext } from "./subagent.ts";
+import type { UiContext } from "../subagent.ts";
 
 // ============================================================================
 // The root session's UI, shared by every session in the process

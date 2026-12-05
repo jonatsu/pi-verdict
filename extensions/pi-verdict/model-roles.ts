@@ -2,8 +2,8 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import type { UserRules } from "./config.ts";
 import { EXPLAIN_GATE_ROLE } from "./explain.ts";
 import type { ModelChoice, ThinkingLevel } from "./model-call.ts";
-import { notify } from "./notify.ts";
 import type { SessionState } from "./state.ts";
+import { notify } from "./ui/notify.ts";
 
 // ============================================================================
 // Model roles: which model the classifier, the fallback and EXPLAIN-GATE use

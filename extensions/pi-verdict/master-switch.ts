@@ -1,8 +1,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { UserRules } from "./config.ts";
-import { notify } from "./notify.ts";
 import type { GateRuntime } from "./runtime.ts";
 import { type FallbackStats, POLICY_DEGRADED } from "./state.ts";
+import { notify } from "./ui/notify.ts";
 import { refreshStatus } from "./ui/status.ts";
 
 // ============================================================================

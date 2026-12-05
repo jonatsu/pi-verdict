@@ -3,12 +3,12 @@ import { parseJevReason } from "../jev-adapter.ts";
 import type { AllowVerdict, AskVerdict, DenyVerdict, Verdict, VerdictSource } from "./adjudicate.ts";
 import { declineDetail, type ExplainGateResult, explainGate } from "./explain.ts";
 import { resolveExplainGate } from "./model-roles.ts";
-import { type NotifyLevel, notify } from "./notify.ts";
 import { anyRedactor, PROTECTED_PATH_MARKER, type RedactorFn } from "./redaction.ts";
 import { completionFor, type GateRuntime } from "./runtime.ts";
 import { POLICY_DEGRADED, type SessionState } from "./state.ts";
 import type { UiContext } from "./subagent.ts";
 import { approveCodeMarkdown, confirmAsk, displaySafe } from "./ui/dialog.ts";
+import { type NotifyLevel, notify } from "./ui/notify.ts";
 
 // ============================================================================
 // Presentation: a verdict as block reasons, notifications and dialogs

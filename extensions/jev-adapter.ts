@@ -26,7 +26,7 @@ import {
 	wireModel,
 } from "./pi-verdict/jev/transport.ts";
 import { type JevReason, parseJevConfidence, parseJevReason, verdictText } from "./pi-verdict/jev/verdict-text.ts";
-import { notify } from "./pi-verdict/notify.ts";
+import { notify } from "./pi-verdict/ui/notify.ts";
 
 export {
 	API_ID,
