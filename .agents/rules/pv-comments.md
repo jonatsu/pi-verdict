@@ -30,7 +30,8 @@ Cite what a reader can open and what stays stable:
 
 Provenance (which plan item, review finding, phase or round produced the code, and when) goes in the commit
 message or the ADR. Plans get reorganized and renumbered, so an id like `item 6c`, `F13` or `Phase 4` in code
-points at nothing a year later.
+points at nothing a year later. The test `comments cite resolvable references` fails on such an id in `extensions/`,
+`probe/` or `dev-tools/`.
 
 ## State, not story
 
