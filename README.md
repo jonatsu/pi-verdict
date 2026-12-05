@@ -16,6 +16,10 @@ Each call ends in one of three outcomes:
 - ask: a dialog shows the call and the reason, and you answer Yes or No. After a No, the agent receives the block reason. The dialog has two more options, "Explain…" and "No, with explanation…", which [docs/configuration.md](docs/configuration.md#explaingatemodel-and-explaingateprompt) describes.
 - deny: the call is blocked, and the agent receives the reason.
 
+An ask in omp, for an agent's write to the host's `extensions/` directory:
+
+![The ask dialog in omp. It shows the write and its code, the rule that asked, and the choices Yes, No, "No, with explanation…" and "Explain… (optional question)".](docs/images/ask-dialog.png)
+
 ```mermaid
 flowchart TD
     accTitle: How pi-verdict decides a tool call
