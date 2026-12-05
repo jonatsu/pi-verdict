@@ -18,7 +18,7 @@ import * as path from "node:path";
 
 const os = require("node:os") as typeof import("node:os");
 
-const scratch = path.join(import.meta.dir, "..", ".scratch");
+const scratch = path.join(import.meta.dir, "..", "..", ".scratch");
 fs.mkdirSync(scratch, { recursive: true });
 const home = fs.mkdtempSync(path.join(scratch, "test-home-"));
 const remove = () => fs.rmSync(home, { recursive: true, force: true });
@@ -38,5 +38,5 @@ afterAll(remove);
 const seen = await import("node:os");
 if (seen.homedir() !== home) {
 	remove();
-	throw new Error("os.homedir() ignores the test home; tests/preload-home.ts must change for this Bun version");
+	throw new Error("os.homedir() ignores the test home; tests/helpers/preload-home.ts must change for this Bun version");
 }

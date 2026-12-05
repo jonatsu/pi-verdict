@@ -25,8 +25,10 @@ import jevAdapter, {
 	wireModel,
 } from "../extensions/jev-adapter.ts";
 import { adjudicate, SessionState } from "../extensions/pi-verdict/index.ts";
+import { seededRandom } from "./helpers/seeded-random.ts";
+import { failOnLeakedTempDirs, makeTempDir } from "./helpers/temp.ts";
 
-const TMP_AGENT = fs.mkdtempSync(path.join(os.tmpdir(), "pi-verdict-jev-test-"));
+const TMP_AGENT = makeTempDir(os.tmpdir(), "pi-verdict-jev-test-");
 const SAVED_OR_KEY = process.env.OPENROUTER_API_KEY;
 const SAVED_JEV_URL = process.env.PI_VERDICT_JEV_URL;
 const SAVED_JEV_TRANSPORT = process.env.PI_VERDICT_JEV_TRANSPORT;
@@ -35,15 +37,6 @@ const SAVED_TS_KEY = process.env.TYPESAFE_API_KEY;
 function restoreEnv(name: string, saved: string | undefined): void {
 	if (saved === undefined) delete process.env[name];
 	else process.env[name] = saved;
-}
-
-/** A deterministic pseudo-random source (Park-Miller), so a property test replays the same inputs on every run. */
-function seededRandom(seed: number): () => number {
-	let state = seed % 2_147_483_647;
-	return () => {
-		state = (state * 48271) % 2_147_483_647;
-		return state / 2_147_483_647;
-	};
 }
 
 beforeAll(() => {
@@ -64,6 +57,7 @@ afterAll(() => {
 	restoreEnv("TYPESAFE_API_KEY", SAVED_TS_KEY);
 	fs.rmSync(TMP_AGENT, { recursive: true, force: true });
 });
+failOnLeakedTempDirs();
 
 function decisionResponse(choice: string, probabilities: Record<string, number> = {}, confidence?: number): unknown {
 	return {
