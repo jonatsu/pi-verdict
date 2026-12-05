@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `bashPathTokens` (exported from the package entry) takes an optional second argument, a `WorkCounter` (`{ ops: number }`) that it increments once per unit of work, so a test can check the extraction stays linear without reading a clock. Callers that pass one argument are unaffected.
 - `AutoModeDeps` gains an optional `clock` (type `GateClock`, exported from the package entry), the time source that measures a subagent ask's window; it defaults to the wall clock, so behavior is unchanged. Tests inject their own to run the window out without waiting.
 - Pushing a version tag now publishes the package and creates the GitHub release; the release body is the version's section of this file (`bun run release-notes`). `bun run release-check` fails when that section is missing or empty.
 - `loadUserRules` (`config.ts`) now takes the agent directory as its first argument, `loadUserRules(agentDir, cwd?, sessionTrustedRoot?)`, and no longer writes the first-run template; the new `ensureStarterConfig(agentDir)` does, and `SessionState` calls both for its own `agentDir`, so a state built for another agent directory reads that directory's config. `userConfigPath` takes an optional agent directory. The package entry exports neither.
